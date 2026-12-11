@@ -1,0 +1,68 @@
+{
+  "items": [
+    {
+      "version": "2.4",
+      "released_at": "2026-10-01T00:00:00Z",
+      "is_current": true,
+      "highlights": [
+        {
+          "title": "Sesli sohbet yenilendi",
+          "body": "Daha doğal sesler ve kesintisiz konuşma; yanıtı istediğiniz an durdurabilirsiniz.",
+          "icon_key": "chat"
+        },
+        {
+          "title": "Görsel üretimi daha hızlı",
+          "body": "Görseller artık iki kat daha hızlı hazırlanıyor.",
+          "icon_key": "image"
+        },
+        {
+          "title": "Yeni dil seçenekleri",
+          "body": "Korece ve Çince arayüz desteği eklendi.",
+          "icon_key": "language"
+        }
+      ]
+    },
+    {
+      "version": "2.3",
+      "released_at": "2026-09-01T00:00:00Z",
+      "is_current": false,
+      "highlights": [
+        {
+          "title": "Projeler eklendi",
+          "body": "Sohbetlerinizi projelerde toplayın.",
+          "icon_key": "chat"
+        },
+        {
+          "title": "Daha hızlı yanıtlar",
+          "body": "Yanıt süreleri kısaldı.",
+          "icon_key": "image"
+        }
+      ]
+    },
+    {
+      "version": "2.2",
+      "released_at": "2026-08-01T00:00:00Z",
+      "is_current": false,
+      "highlights": [
+        {
+          "title": "Model karşılaştırma",
+          "body": "İki modelin yanıtlarını yan yana görün.",
+          "icon_key": "chat"
+        }
+      ]
+    },
+    {
+      "version": "2.1",
+      "released_at": "2026-07-01T00:00:00Z",
+      "is_current": false,
+      "highlights": [
+        {
+          "title": "Kütüphane",
+          "body": "Tüm üretimleriniz tek yerde.",
+          "icon_key": "image"
+        }
+      ]
+    }
+  ],
+  "next_cursor": null
+}

@@ -1,0 +1,112 @@
+{
+  "status": "success",
+  "message": null,
+  "data": {
+    "projects": [
+      {
+        "id": "p_1",
+        "name": "Kapadokya gezisi",
+        "item_count": 12,
+        "updated_at": "2026-10-20T10:00:00Z",
+        "chats": [],
+        "media": [],
+        "files": [],
+        "share_url": null
+      },
+      {
+        "id": "p_2",
+        "name": "Yemek tarifleri",
+        "item_count": 5,
+        "updated_at": "2026-10-19T10:00:00Z",
+        "chats": [],
+        "media": [],
+        "files": [],
+        "share_url": null
+      }
+    ],
+    "recent_media": [
+      {
+        "id": "gm_1",
+        "kind": "image",
+        "prompt": "Sisli bir sabahta göl kenarında küçük ahşap bir kulübe, sinematik ışık",
+        "style_label": "Fotogerçekçi",
+        "aspect_ratio": "1:1",
+        "token_cost": 4,
+        "url": "https://cdn.getchaty.app/media/gm_1.jpg",
+        "thumb_url": "assets/images/img_library_image_1.jpg",
+        "variation_urls": [],
+        "is_saved": true,
+        "project_id": null,
+        "duration_sec": null,
+        "tool": "image_generator",
+        "created_at": "2026-10-20T09:00:00Z"
+      },
+      {
+        "id": "gm_2",
+        "kind": "image",
+        "prompt": "Kahve dükkânı logosu",
+        "style_label": "Fotogerçekçi",
+        "aspect_ratio": "1:1",
+        "token_cost": 4,
+        "url": "https://cdn.getchaty.app/media/gm_2.jpg",
+        "thumb_url": "assets/images/img_library_image_2.jpg",
+        "variation_urls": [],
+        "is_saved": true,
+        "project_id": null,
+        "duration_sec": null,
+        "tool": "image_generator",
+        "created_at": "2026-10-20T09:00:00Z"
+      },
+      {
+        "id": "gm_3",
+        "kind": "image",
+        "prompt": "Dağ manzarası",
+        "style_label": "Fotogerçekçi",
+        "aspect_ratio": "1:1",
+        "token_cost": 4,
+        "url": "https://cdn.getchaty.app/media/gm_3.jpg",
+        "thumb_url": "assets/images/img_library_image_3.jpg",
+        "variation_urls": [],
+        "is_saved": true,
+        "project_id": null,
+        "duration_sec": null,
+        "tool": "image_generator",
+        "created_at": "2026-10-20T09:00:00Z"
+      }
+    ],
+    "history": [
+      {
+        "id": "h_1",
+        "kind": "chat",
+        "ref_id": "c_1",
+        "title": "Haftalık yemek planı",
+        "updated_at": "2026-10-21T14:20:00Z",
+        "thumb_url": null
+      },
+      {
+        "id": "h_2",
+        "kind": "image",
+        "ref_id": "gm_1",
+        "title": "Göl kenarında kulübe",
+        "updated_at": "2026-10-20T09:00:00Z",
+        "thumb_url": null
+      },
+      {
+        "id": "h_3",
+        "kind": "image",
+        "ref_id": "gm_2",
+        "title": "Kahve dükkânı logosu",
+        "updated_at": "2026-10-19T09:00:00Z",
+        "thumb_url": null
+      },
+      {
+        "id": "h_4",
+        "kind": "chat",
+        "ref_id": "c_2",
+        "title": "Matematik ödevi",
+        "updated_at": "2026-10-18T09:00:00Z",
+        "thumb_url": null
+      }
+    ]
+  }
+}

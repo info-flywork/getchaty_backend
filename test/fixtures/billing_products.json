@@ -1,0 +1,7 @@
+{"items": [
+  {"id": "getchaty_pro_annual", "kind": "annual_plan", "title": "Yıllık", "price_label": "₺1.499,99", "price_value": 1499.99, "currency": "TRY", "token_amount": null, "trial_days": 3, "savings_percent": 50, "monthly_equivalent_label": "₺125"},
+  {"id": "getchaty_pro_monthly", "kind": "monthly_plan", "title": "Aylık", "price_label": "₺249,99", "price_value": 249.99, "currency": "TRY", "token_amount": null, "trial_days": null, "savings_percent": null, "monthly_equivalent_label": null},
+  {"id": "getchaty_tokens_100", "kind": "token_pack", "title": "100 token", "price_label": "₺49,99", "price_value": 49.99, "currency": "TRY", "token_amount": 100, "trial_days": null, "savings_percent": null, "monthly_equivalent_label": null},
+  {"id": "getchaty_tokens_500", "kind": "token_pack", "title": "500 token", "price_label": "₺199,99", "price_value": 199.99, "currency": "TRY", "token_amount": 500, "trial_days": null, "savings_percent": null, "monthly_equivalent_label": null},
+  {"id": "getchaty_tokens_1500", "kind": "token_pack", "title": "1.500 token", "price_label": "₺499,99", "price_value": 499.99, "currency": "TRY", "token_amount": 1500, "trial_days": null, "savings_percent": null, "monthly_equivalent_label": null}
+], "next_cursor": null}

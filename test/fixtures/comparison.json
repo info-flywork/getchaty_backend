@@ -1,0 +1,35 @@
+{
+  "status": "success",
+  "message": null,
+  "data": {
+    "id": "cmp_1",
+    "question": "Yeni başlayan biri için en iyi programlama dili hangisi?",
+    "created_at": "2026-10-21T15:00:00Z",
+    "answers": [
+      {
+        "model_id": "gpt-5-6",
+        "model_name": "GPT-5.6",
+        "content": "Python ile başlamanı öneririm: okunması kolay, hata mesajları anlaşılır ve veri analizinden web'e kadar her alanda kullanılıyor.",
+        "latency_ms": 1400,
+        "is_selected": true,
+        "feedback": "none"
+      },
+      {
+        "model_id": "claude-haiku-5-5",
+        "model_name": "Claude Haiku 5.5",
+        "content": "Hedefine göre değişir: web için JavaScript, genel öğrenme ve otomasyon için Python. İkisinde de ücretsiz kaynak çok.",
+        "latency_ms": 900,
+        "is_selected": false,
+        "feedback": "none"
+      },
+      {
+        "model_id": "gemini-3-6-flash",
+        "model_name": "Gemini 3.6 Flash",
+        "content": "Python. Söz dizimi sade, topluluğu büyük ve ilk projelerini kısa sürede bitirebilirsin.",
+        "latency_ms": 700,
+        "is_selected": false,
+        "feedback": "none"
+      }
+    ]
+  }
+}

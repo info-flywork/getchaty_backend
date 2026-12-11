@@ -1,0 +1,86 @@
+'use strict';
+
+const { defineModule } = require('../../core/route');
+const { Chat, IdParams, ListChatsQuery, ListChatsResponse, CreateChatsBody, UpdateChatsBody, UpdateChatsSettingsBody } = require('./schemas');
+
+// Yollar Flutter'ın çağırdığıyla BİREBİR (sözleşme). Handler yalnızca servisi çağırır.
+module.exports = defineModule('chats', '', [
+  {
+    method: 'get',
+    path: '/chats',
+    summary: 'Sohbetlerim (son mesaj önce, imleçli sayfalama)',
+    auth: 'required',
+    request: { query: ListChatsQuery },
+    response: ListChatsResponse,
+    handler: ({ user, query, deps }) => deps.chats.listChats(user, query),
+  },
+  {
+    method: 'post',
+    path: '/chats',
+    summary: 'Boş sohbet oluştur (model etkin ve kullanılabilir olmalı)',
+    auth: 'required',
+    status: 201,
+    rateLimit: { windowMs: 60000, max: 30 },
+    request: { body: CreateChatsBody },
+    response: Chat,
+    handler: ({ user, body, deps }) => deps.chats.createChats(user, body),
+  },
+  {
+    method: 'get',
+    path: '/chats/:id',
+    summary: 'Tek sohbet',
+    auth: 'required',
+    request: { params: IdParams },
+    response: Chat,
+    handler: ({ user, params, deps }) => deps.chats.getChats(user, params.id),
+  },
+  {
+    method: 'patch',
+    path: '/chats/:id',
+    summary: 'Sohbeti yeniden adlandır / modelini değiştir',
+    auth: 'required',
+    rateLimit: { windowMs: 60000, max: 60 },
+    request: { params: IdParams, body: UpdateChatsBody },
+    response: null,
+    handler: ({ user, params, body, deps }) => deps.chats.updateChats(user, params.id, body),
+  },
+  {
+    method: 'delete',
+    path: '/chats/:id',
+    summary: 'Sohbeti sil (yumuşak silme, paylaşım kapanır)',
+    auth: 'required',
+    rateLimit: { windowMs: 60000, max: 60 },
+    request: { params: IdParams },
+    response: null,
+    handler: ({ user, params, deps }) => deps.chats.removeChats(user, params.id),
+  },
+  {
+    method: 'delete',
+    path: '/chats',
+    summary: 'Bütün sohbetleri sil (geçmişi temizle)',
+    auth: 'required',
+    rateLimit: { windowMs: 60000, max: 3 },
+    response: null,
+    handler: ({ user, deps }) => deps.chats.removeAllChats(user),
+  },
+  {
+    method: 'patch',
+    path: '/chats/:id/settings',
+    summary: 'Sohbete özel ayarlar (uzunluk, ton, yazı boyutu)',
+    auth: 'required',
+    rateLimit: { windowMs: 60000, max: 60 },
+    request: { params: IdParams, body: UpdateChatsSettingsBody },
+    response: null,
+    handler: ({ user, params, body, deps }) => deps.chats.updateChatsSettings(user, params.id, body),
+  },
+  {
+    method: 'post',
+    path: '/chats/:id/save',
+    summary: 'Sohbeti kütüphaneye kaydet (idempotent)',
+    auth: 'required',
+    rateLimit: { windowMs: 60000, max: 60 },
+    request: { params: IdParams },
+    response: null,
+    handler: ({ user, params, deps }) => deps.chats.saveChats(user, params.id),
+  },
+]);

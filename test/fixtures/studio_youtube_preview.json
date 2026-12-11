@@ -1,0 +1,11 @@
+{
+  "status": "success",
+  "message": "ok",
+  "data": {
+    "url": "https://youtube.com/watch?v=dQ8x2Lk",
+    "title": "Yeni başlayanlar için 10 dakikada bütçe yapma",
+    "channel": "Para Rehberi",
+    "duration_sec": 768,
+    "thumb_url": "https://i.ytimg.com/vi/dQ8x2Lk/hqdefault.jpg"
+  }
+}

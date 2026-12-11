@@ -1,0 +1,8 @@
+{
+  "items": [
+    {"id": "mindcoach", "name": "MindCoach", "tagline": "Zihinsel iyi oluş ve günlük destek", "icon_url": "assets/images/img_mindcoach.jpg", "store_url": "https://apps.apple.com/app/id000000001"},
+    {"id": "lingola", "name": "Lingola", "tagline": "Konuşarak dil öğrenin", "icon_url": "assets/images/img_lingola.jpg", "store_url": "https://apps.apple.com/app/id000000002"},
+    {"id": "friendify", "name": "Friendify", "tagline": "Sohbet arkadaşınız", "icon_url": "assets/images/img_friendify.jpg", "store_url": "https://apps.apple.com/app/id000000003"},
+    {"id": "yogiface", "name": "Yogiface", "tagline": "Yüz yogası ve bakım rutini", "icon_url": "assets/images/img_yogiface.jpg", "store_url": "https://apps.apple.com/app/id000000004"}
+  ]
+}

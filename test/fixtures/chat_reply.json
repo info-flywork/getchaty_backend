@@ -1,0 +1,19 @@
+{
+  "status": "success",
+  "message": null,
+  "data": {
+    "id": "msg_4",
+    "chat_id": "c_1",
+    "role": "assistant",
+    "content": "Tabii! İşte alışveriş listesi:\n**Alışveriş listesi**\n• Kırmızı mercimek, bulgur, nohut\n• Ispanak, mantar, mevsim sebzeleri\n• Yoğurt, yumurta, lavaş",
+    "model_id": "gpt-5-6",
+    "model_name": "GPT-5.6",
+    "created_at": "2026-10-21T14:20:05Z",
+    "status": "done",
+    "feedback": "none",
+    "attachments": [],
+    "web_search": false,
+    "source_label": null,
+    "client_id": null
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "status": "success",
+  "message": "ok",
+  "data": {
+    "task_id": "t_11",
+    "status": "queued",
+    "eta_s": 20,
+    "tool": "youtube_summary",
+    "token_cost": 2,
+    "prompt": "Yeni başlayanlar için 10 dakikada bütçe yapma"
+  }
+}

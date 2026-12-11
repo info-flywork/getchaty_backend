@@ -1,0 +1,11 @@
+{
+  "status": "success",
+  "message": "ok",
+  "data": {
+    "id": "wp_1",
+    "url": "tr.wikipedia.org/wiki/Kapadokya",
+    "title": "Kapadokya — Vikipedi",
+    "word_count": 4200,
+    "chat_id": "c_9"
+  }
+}

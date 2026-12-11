@@ -1,0 +1,12 @@
+{
+  "status": "success",
+  "message": null,
+  "data": {
+    "model_id": "gpt-5-4-nano",
+    "model_name": "GPT-5.4 nano",
+    "content": "Python ile başlamak çoğu kişi için en rahat yol: az kodla çok iş yaparsın.",
+    "latency_ms": 600,
+    "is_selected": false,
+    "feedback": "none"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "status": "success",
+  "message": null,
+  "data": {
+    "id": "mr_1",
+    "template_id": "mt_1",
+    "title": "Pazar araştırması",
+    "goal": "Türkiye'de evcil hayvan maması pazarı: rakipler, fiyat aralığı ve 2026 trendleri",
+    "status": "running",
+    "steps": [],
+    "completed_steps": 0,
+    "task_id": "t_1",
+    "report": [],
+    "is_saved": false,
+    "created_at": "2026-10-21T16:00:00Z"
+  }
+}

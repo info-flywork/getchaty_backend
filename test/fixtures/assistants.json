@@ -1,0 +1,92 @@
+{
+  "status": "success",
+  "message": null,
+  "data": {
+    "items": [
+      {
+        "id": "as_mine_1",
+        "name": "E-posta Yazarım",
+        "description": "Kurumsal tonda kısa e-postalar",
+        "cover_url": "https://cdn.getchaty.app/assistants/as_mine_1.jpg",
+        "cover_thumb_url": "https://cdn.getchaty.app/assistants/as_mine_1_t.jpg",
+        "category": "work",
+        "is_mine": true,
+        "instructions": null,
+        "model_id": null,
+        "model_name": null,
+        "starters": [],
+        "knowledge_files": []
+      },
+      {
+        "id": "as_mine_2",
+        "name": "Ders Koçum",
+        "description": "Matematik ve fizik konu anlatımı",
+        "cover_url": "https://cdn.getchaty.app/assistants/as_mine_2.jpg",
+        "cover_thumb_url": "https://cdn.getchaty.app/assistants/as_mine_2_t.jpg",
+        "category": "education",
+        "is_mine": true,
+        "instructions": null,
+        "model_id": null,
+        "model_name": null,
+        "starters": [],
+        "knowledge_files": []
+      },
+      {
+        "id": "as_1",
+        "name": "Dünya Kupası Uzmanı",
+        "description": "Maç programları, istatistikler ve güncel haberler",
+        "cover_url": "https://cdn.getchaty.app/assistants/as_1.jpg",
+        "cover_thumb_url": "https://cdn.getchaty.app/assistants/as_1_t.jpg",
+        "category": "sports",
+        "is_mine": false,
+        "instructions": null,
+        "model_id": null,
+        "model_name": null,
+        "starters": [],
+        "knowledge_files": []
+      },
+      {
+        "id": "as_2",
+        "name": "Yapay Zeka",
+        "description": "Yapay zekâ dünyasındaki son gelişmeler",
+        "cover_url": "https://cdn.getchaty.app/assistants/as_2.jpg",
+        "cover_thumb_url": "https://cdn.getchaty.app/assistants/as_2_t.jpg",
+        "category": "technology",
+        "is_mine": false,
+        "instructions": null,
+        "model_id": null,
+        "model_name": null,
+        "starters": [],
+        "knowledge_files": []
+      },
+      {
+        "id": "as_3",
+        "name": "Gezi Planlayıcı",
+        "description": "Bütçene göre günlük gezi rotası",
+        "cover_url": "https://cdn.getchaty.app/assistants/as_3.jpg",
+        "cover_thumb_url": "https://cdn.getchaty.app/assistants/as_3_t.jpg",
+        "category": "travel",
+        "is_mine": false,
+        "instructions": null,
+        "model_id": null,
+        "model_name": null,
+        "starters": [],
+        "knowledge_files": []
+      },
+      {
+        "id": "as_4",
+        "name": "Mutfak Şefi",
+        "description": "Evdeki malzemelerle tarif önerileri",
+        "cover_url": "https://cdn.getchaty.app/assistants/as_4.jpg",
+        "cover_thumb_url": "https://cdn.getchaty.app/assistants/as_4_t.jpg",
+        "category": "food",
+        "is_mine": false,
+        "instructions": null,
+        "model_id": null,
+        "model_name": null,
+        "starters": [],
+        "knowledge_files": []
+      }
+    ]
+  }
+}

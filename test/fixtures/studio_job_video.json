@@ -1,0 +1,14 @@
+{
+  "status": "success",
+  "message": "ok",
+  "data": {
+    "task_id": "t_10",
+    "status": "queued",
+    "eta_s": 60,
+    "tool": "video_generator",
+    "token_cost": 20,
+    "prompt": "Yağmurlu bir gecede neon ışıklı sokakta yavaşça ilerleyen kamera",
+    "style_label": null,
+    "aspect_ratio": "9:16"
+  }
+}

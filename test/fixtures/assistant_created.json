@@ -1,0 +1,18 @@
+{
+  "status": "success",
+  "message": null,
+  "data": {
+    "id": "as_new",
+    "name": "Yeni Asistan",
+    "description": "Kurumsal tonda kısa e-postalar",
+    "cover_url": "https://cdn.getchaty.app/assistants/as_mine_1.jpg",
+    "cover_thumb_url": "https://cdn.getchaty.app/assistants/as_mine_1_t.jpg",
+    "category": "work",
+    "is_mine": true,
+    "instructions": null,
+    "model_id": null,
+    "model_name": null,
+    "starters": [],
+    "knowledge_files": []
+  }
+}

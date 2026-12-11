@@ -1,0 +1,25 @@
+{
+  "status": "success",
+  "message": null,
+  "data": {
+    "items": [
+      {
+        "id": "c_1",
+        "title": "Haftalık yemek planı",
+        "kind": "standard",
+        "model_id": "gpt-5-6",
+        "model_name": "GPT-5.6",
+        "assistant_id": null,
+        "assistant_name": null,
+        "project_id": null,
+        "source_url": null,
+        "last_message_preview": "Evet, alışveriş listesini de ekler misin?",
+        "updated_at": "2026-10-21T14:20:00Z",
+        "is_saved": false,
+        "message_count": 3,
+        "settings": null,
+        "share_url": null
+      }
+    ]
+  }
+}

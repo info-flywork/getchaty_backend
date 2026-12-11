@@ -1,0 +1,16 @@
+{
+  "status": "success",
+  "message": null,
+  "data": {
+    "id": "f_1",
+    "name": "kapadokya-oteller.pdf",
+    "kind": "pdf",
+    "size_bytes": 1258291,
+    "page_count": null,
+    "duration_ms": null,
+    "url": "https://cdn.getchaty.app/files/f_1.pdf",
+    "thumb_url": null,
+    "mime_type": "application/pdf",
+    "media_id": "m_1"
+  }
+}

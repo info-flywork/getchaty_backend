@@ -1,0 +1,14 @@
+{
+  "status": "success",
+  "message": "ok",
+  "data": {
+    "task_id": "t_9",
+    "status": "queued",
+    "eta_s": 25,
+    "tool": "image_generator",
+    "token_cost": 4,
+    "prompt": "Sisli bir sabahta göl kenarında küçük ahşap bir kulübe, sinematik ışık",
+    "style_label": "Fotogerçekçi",
+    "aspect_ratio": "1:1"
+  }
+}

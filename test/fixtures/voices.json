@@ -1,0 +1,39 @@
+{
+  "items": [
+    {
+      "id": "nova",
+      "name": "Nova",
+      "description": "Sıcak ve samimi",
+      "gender": "female",
+      "preview_url": "https://cdn.getchaty.app/voices/nova.mp3"
+    },
+    {
+      "id": "atlas",
+      "name": "Atlas",
+      "description": "Derin ve sakin",
+      "gender": "male",
+      "preview_url": "https://cdn.getchaty.app/voices/atlas.mp3"
+    },
+    {
+      "id": "lyra",
+      "name": "Lyra",
+      "description": "Enerjik ve net",
+      "gender": "female",
+      "preview_url": "https://cdn.getchaty.app/voices/lyra.mp3"
+    },
+    {
+      "id": "orion",
+      "name": "Orion",
+      "description": "Doğal ve rahat",
+      "gender": "male",
+      "preview_url": "https://cdn.getchaty.app/voices/orion.mp3"
+    },
+    {
+      "id": "echo",
+      "name": "Echo",
+      "description": "Yumuşak ve nötr",
+      "preview_url": "https://cdn.getchaty.app/voices/echo.mp3"
+    }
+  ],
+  "next_cursor": null
+}

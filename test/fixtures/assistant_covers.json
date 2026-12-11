@@ -1,0 +1,10 @@
+{
+  "status": "success",
+  "message": null,
+  "data": {
+    "items": [
+      "https://cdn.getchaty.app/assistants/covers/c1.jpg",
+      "https://cdn.getchaty.app/assistants/covers/c2.jpg"
+    ]
+  }
+}

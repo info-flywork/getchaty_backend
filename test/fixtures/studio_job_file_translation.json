@@ -1,0 +1,12 @@
+{
+  "status": "success",
+  "message": "ok",
+  "data": {
+    "task_id": "t_13",
+    "status": "queued",
+    "eta_s": 40,
+    "tool": "file_translation",
+    "token_cost": 5,
+    "prompt": "urun-katalogu.docx"
+  }
+}

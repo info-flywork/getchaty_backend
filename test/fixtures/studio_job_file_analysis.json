@@ -1,0 +1,12 @@
+{
+  "status": "success",
+  "message": "ok",
+  "data": {
+    "task_id": "t_12",
+    "status": "queued",
+    "eta_s": 25,
+    "tool": "file_analysis",
+    "token_cost": 3,
+    "prompt": "Özetle"
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "status": "success",
+  "message": null,
+  "data": {
+    "items": [
+      {
+        "id": "msg_1",
+        "chat_id": "c_1",
+        "role": "user",
+        "content": "2 kişilik vejetaryen bir haftalık yemek planı hazırlar mısın? Akşamları en fazla 30 dakika ayırabiliyoruz.",
+        "model_id": null,
+        "model_name": null,
+        "created_at": "2026-10-21T14:19:50Z",
+        "status": "done",
+        "feedback": "none",
+        "attachments": [],
+        "web_search": false,
+        "source_label": null,
+        "client_id": null
+      },
+      {
+        "id": "msg_2",
+        "chat_id": "c_1",
+        "role": "assistant",
+        "content": "Tabii! Akşam yemekleri 30 dakikayı geçmeyecek şekilde 5 günlük bir plan hazırladım:\n**Hafta içi akşam yemekleri**\n• Pazartesi — Kırmızı mercimek çorbası ve bulgur pilavı\n• Salı — Nohutlu ıspanak, yanında yoğurt\n• Çarşamba — Sebzeli makarna, fesleğenli domates sosuyla\n• Perşembe — Mantarlı omlet ve mevsim salatası\n• Cuma — Fırında sebzeli lavaş pizza\nİstersen bu plana göre bir alışveriş listesi de çıkarabilirim.",
+        "model_id": "gpt-5-6",
+        "model_name": "GPT-5.6",
+        "created_at": "2026-10-21T14:19:58Z",
+        "status": "done",
+        "feedback": "none",
+        "attachments": [],
+        "web_search": false,
+        "source_label": null,
+        "client_id": null
+      },
+      {
+        "id": "msg_3",
+        "chat_id": "c_1",
+        "role": "user",
+        "content": "Evet, alışveriş listesini de ekler misin?",
+        "model_id": null,
+        "model_name": null,
+        "created_at": "2026-10-21T14:20:00Z",
+        "status": "done",
+        "feedback": "none",
+        "attachments": [],
+        "web_search": false,
+        "source_label": null,
+        "client_id": null
+      }
+    ]
+  }
+}

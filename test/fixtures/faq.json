@@ -1,0 +1,9 @@
+{
+  "items": [
+    {"id": "premium_features", "question": "Premium neleri kapsıyor?", "answer": "Tüm modeller, aylık 1.000 token ve reklamsız kullanım."},
+    {"id": "cancel_subscription", "question": "Aboneliğimi nasıl iptal ederim?", "answer": "Aboneliğinizi App Store veya Google Play hesap ayarlarınızdan istediğiniz zaman iptal edebilirsiniz."},
+    {"id": "chat_storage", "question": "Sohbetlerim nerede saklanıyor?", "answer": "Sohbetleriniz hesabınıza bağlı olarak güvenle saklanır; istediğiniz zaman silebilirsiniz."},
+    {"id": "models", "question": "Hangi modelleri kullanabilirim?", "answer": "Ücretsiz planda standart modelleri, Pro planda tüm gelişmiş modelleri kullanabilirsiniz."},
+    {"id": "image_limits", "question": "Görsel üretim sınırı var mı?", "answer": "Ücretsiz planda günlük sınır vardır; Pro planda sınır çok daha yüksektir."}
+  ]
+}

@@ -1,0 +1,316 @@
+{
+  "status": "success",
+  "message": null,
+  "data": {
+    "items": [
+      {
+        "id": "gpt-6-astra",
+        "name": "GPT-6 Astra",
+        "provider": "openai",
+        "tagline": "Güncel katalog modeli",
+        "tier": "pro",
+        "capabilities": [
+          "text",
+          "vision"
+        ],
+        "token_cost": 3,
+        "is_featured": true,
+        "featured_order": 1,
+        "is_quick_pick": true,
+        "icon_url": null
+      },
+      {
+        "id": "gemini-4-argon",
+        "name": "Gemini 4 Argon",
+        "provider": "google",
+        "tagline": "Güncel katalog modeli",
+        "tier": "pro",
+        "capabilities": [
+          "text",
+          "vision"
+        ],
+        "token_cost": 3,
+        "is_featured": true,
+        "featured_order": 2,
+        "is_quick_pick": true,
+        "icon_url": null
+      },
+      {
+        "id": "claude-opus-5-5",
+        "name": "Claude Opus 5.5",
+        "provider": "anthropic",
+        "tagline": "Güncel katalog modeli",
+        "tier": "pro",
+        "capabilities": [
+          "text",
+          "vision"
+        ],
+        "token_cost": 3,
+        "is_featured": true,
+        "featured_order": 3,
+        "is_quick_pick": true,
+        "icon_url": null
+      },
+      {
+        "id": "deepseek-v4-1-flash",
+        "name": "DeepSeek V4.1 Flash",
+        "provider": "deepseek",
+        "tagline": "Güncel katalog modeli",
+        "tier": "fast",
+        "capabilities": [
+          "text",
+          "fast"
+        ],
+        "token_cost": 1,
+        "is_featured": true,
+        "featured_order": 4,
+        "is_quick_pick": true,
+        "icon_url": null
+      },
+      {
+        "id": "kimi-k3",
+        "name": "Kimi K3",
+        "provider": "moonshot",
+        "tagline": "Güncel katalog modeli",
+        "tier": "standard",
+        "capabilities": [
+          "text",
+          "vision"
+        ],
+        "token_cost": 1,
+        "is_featured": true,
+        "featured_order": 5,
+        "is_quick_pick": false,
+        "icon_url": null
+      },
+      {
+        "id": "gpt-5-6-sol",
+        "name": "GPT-5.6 Sol",
+        "provider": "openai",
+        "tagline": "Güncel katalog modeli",
+        "tier": "pro",
+        "capabilities": [
+          "text",
+          "vision"
+        ],
+        "token_cost": 3,
+        "is_featured": true,
+        "featured_order": 6,
+        "is_quick_pick": false,
+        "icon_url": null
+      },
+      {
+        "id": "claude-sonnet-5-5",
+        "name": "Claude Sonnet 5.5",
+        "provider": "anthropic",
+        "tagline": "Güncel katalog modeli",
+        "tier": "standard",
+        "capabilities": [
+          "text",
+          "vision"
+        ],
+        "token_cost": 1,
+        "is_featured": true,
+        "featured_order": 7,
+        "is_quick_pick": false,
+        "icon_url": null
+      },
+      {
+        "id": "gpt-5-6-terra",
+        "name": "GPT-5.6 Terra",
+        "provider": "openai",
+        "tagline": "Güncel katalog modeli",
+        "tier": "standard",
+        "capabilities": [
+          "text",
+          "vision"
+        ],
+        "token_cost": 1,
+        "is_featured": true,
+        "featured_order": 8,
+        "is_quick_pick": false,
+        "icon_url": null
+      },
+      {
+        "id": "claude-fable-5-1",
+        "name": "Claude Fable 5.1",
+        "provider": "anthropic",
+        "tagline": "Güncel katalog modeli",
+        "tier": "pro",
+        "capabilities": [
+          "text",
+          "vision"
+        ],
+        "token_cost": 3,
+        "is_featured": true,
+        "featured_order": 9,
+        "is_quick_pick": false,
+        "icon_url": null
+      },
+      {
+        "id": "gpt-5-6-luna",
+        "name": "GPT-5.6 Luna",
+        "provider": "openai",
+        "tagline": "Güncel katalog modeli",
+        "tier": "fast",
+        "capabilities": [
+          "text",
+          "fast"
+        ],
+        "token_cost": 1,
+        "is_featured": true,
+        "featured_order": 10,
+        "is_quick_pick": false,
+        "icon_url": null
+      },
+      {
+        "id": "gemini-3-6-flash",
+        "name": "Gemini 3.6 Flash",
+        "provider": "google",
+        "tagline": "Güncel katalog modeli",
+        "tier": "fast",
+        "capabilities": [
+          "text",
+          "fast"
+        ],
+        "token_cost": 1,
+        "is_featured": true,
+        "featured_order": 11,
+        "is_quick_pick": false,
+        "icon_url": null
+      },
+      {
+        "id": "gpt-5-4-mini",
+        "name": "GPT-5.4 mini",
+        "provider": "openai",
+        "tagline": "Güncel katalog modeli",
+        "tier": "fast",
+        "capabilities": [
+          "text",
+          "fast"
+        ],
+        "token_cost": 1,
+        "is_featured": true,
+        "featured_order": 12,
+        "is_quick_pick": false,
+        "icon_url": null
+      },
+      {
+        "id": "deepseek-v4-pro",
+        "name": "DeepSeek V4 Pro",
+        "provider": "deepseek",
+        "tagline": "Güncel katalog modeli",
+        "tier": "pro",
+        "capabilities": [
+          "text",
+          "vision"
+        ],
+        "token_cost": 3,
+        "is_featured": true,
+        "featured_order": 13,
+        "is_quick_pick": false,
+        "icon_url": null
+      },
+      {
+        "id": "gpt-5-4-nano",
+        "name": "GPT-5.4 nano",
+        "provider": "openai",
+        "tagline": "Güncel katalog modeli",
+        "tier": "fast",
+        "capabilities": [
+          "text",
+          "fast"
+        ],
+        "token_cost": 1,
+        "is_featured": true,
+        "featured_order": 14,
+        "is_quick_pick": false,
+        "icon_url": null
+      },
+      {
+        "id": "claude-haiku-5-5",
+        "name": "Claude Haiku 5.5",
+        "provider": "anthropic",
+        "tagline": "Güncel katalog modeli",
+        "tier": "fast",
+        "capabilities": [
+          "text",
+          "fast"
+        ],
+        "token_cost": 1,
+        "is_featured": true,
+        "featured_order": 15,
+        "is_quick_pick": false,
+        "icon_url": null
+      },
+      {
+        "id": "gemini-3-8-flash",
+        "name": "Gemini 3.8 Flash",
+        "provider": "google",
+        "tagline": "Güncel katalog modeli",
+        "tier": "fast",
+        "capabilities": [
+          "text",
+          "fast"
+        ],
+        "token_cost": 1,
+        "is_featured": true,
+        "featured_order": 16,
+        "is_quick_pick": false,
+        "icon_url": null
+      },
+      {
+        "id": "gpt-5-6",
+        "name": "GPT-5.6",
+        "provider": "openai",
+        "tagline": "En yetenekli genel amaçlı model",
+        "tier": "pro",
+        "capabilities": [
+          "text",
+          "vision",
+          "advanced"
+        ],
+        "token_cost": 1,
+        "is_featured": false,
+        "featured_order": 0,
+        "is_quick_pick": false,
+        "icon_url": null
+      },
+      {
+        "id": "claude-sonnet-5",
+        "name": "Claude Sonnet 5",
+        "provider": "anthropic",
+        "tagline": "En yetenekli genel amaçlı model",
+        "tier": "pro",
+        "capabilities": [
+          "text",
+          "vision",
+          "advanced"
+        ],
+        "token_cost": 1,
+        "is_featured": false,
+        "featured_order": 0,
+        "is_quick_pick": false,
+        "icon_url": null
+      },
+      {
+        "id": "gemini-3-pro",
+        "name": "Gemini 3 Pro",
+        "provider": "google",
+        "tagline": "En yetenekli genel amaçlı model",
+        "tier": "pro",
+        "capabilities": [
+          "text",
+          "vision",
+          "advanced"
+        ],
+        "token_cost": 1,
+        "is_featured": false,
+        "featured_order": 0,
+        "is_quick_pick": false,
+        "icon_url": null
+      }
+    ],
+    "next_cursor": null
+  }
+}

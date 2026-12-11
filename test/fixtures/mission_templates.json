@@ -1,0 +1,14 @@
+{
+  "status": "success",
+  "message": null,
+  "data": {
+    "items": [
+      {"id": "mt_1", "title": "Pazar araştırması", "description": "Bir ürün veya sektör için rakip, fiyat ve trend özeti", "category": "work", "estimated_minutes": 3, "step_count": 4, "icon_key": "market_research"},
+      {"id": "mt_2", "title": "Sunum hazırla", "description": "Konunu ver; başlıklar, içerik ve konuşmacı notları gelsin", "category": "work", "estimated_minutes": 2, "step_count": 3, "icon_key": "presentation"},
+      {"id": "mt_3", "title": "Seyahat planı", "description": "Tarih ve bütçeye göre gün gün rota", "category": "personal", "estimated_minutes": 2, "step_count": 3, "icon_key": "travel_plan"},
+      {"id": "mt_4", "title": "CV'ni iyileştir", "description": "Özgeçmişini yükle; eksikleri ve öneriler", "category": "work", "estimated_minutes": 1, "step_count": 2, "icon_key": "cv_improve"},
+      {"id": "mt_5", "title": "Blog yazısı yaz", "description": "Anahtar kelimeye göre taslak, başlık ve meta açıklama", "category": "education", "estimated_minutes": 2, "step_count": 3, "icon_key": "blog_post"}
+    ],
+    "next_cursor": null
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "status": "success",
+  "message": "ok",
+  "data": {
+    "id": "msg_wp_2",
+    "chat_id": "c_9",
+    "role": "assistant",
+    "content": "Sayfaya göre peribacaları, volkanik tüflerin rüzgâr ve yağmurla milyonlarca yıl aşınmasıyla oluşmuş; üstteki sert bazalt kapaklar alttaki yumuşak tabakayı korumuş.",
+    "model_id": "gpt-5-6",
+    "model_name": "GPT-5.6",
+    "created_at": "2026-10-21T14:20:05Z",
+    "status": "done",
+    "feedback": "none",
+    "attachments": [],
+    "web_search": true,
+    "source_label": "Kaynak: Jeoloji bölümü",
+    "client_id": null
+  }
+}
