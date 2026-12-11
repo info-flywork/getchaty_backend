@@ -25,7 +25,7 @@ CREATE TABLE generated_media (
   KEY ix_generated_media_user (user_id, deleted_at, created_at),
   KEY ix_generated_media_project (project_id, deleted_at, created_at),
   KEY ix_generated_media_task (task_id),
-  FULLTEXT KEY ft_generated_media_prompt (prompt) WITH PARSER ngram,
+  FULLTEXT KEY ft_generated_media_prompt (prompt),
   CONSTRAINT fk_generated_media_user_id FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
   CONSTRAINT fk_generated_media_source_media_id FOREIGN KEY (source_media_id) REFERENCES media (id) ON DELETE SET NULL,
   CONSTRAINT fk_generated_media_project_id FOREIGN KEY (project_id) REFERENCES projects (id) ON DELETE SET NULL

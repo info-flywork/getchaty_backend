@@ -11,6 +11,6 @@ CREATE TABLE projects (
   deleted_at DATETIME(3) NULL,
   KEY ix_projects_user_list (user_id, deleted_at, updated_at),
   UNIQUE KEY uq_projects_share (share_token),
-  FULLTEXT KEY ft_projects_name (name) WITH PARSER ngram,
+  FULLTEXT KEY ft_projects_name (name),
   CONSTRAINT fk_projects_user_id FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

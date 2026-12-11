@@ -1,4 +1,4 @@
--- chats modülü (blok 160): sohbetler (yumuşak silme; liste imleci updated_at + id; ngram tam metin araması).
+-- chats modülü (blok 160): sohbetler (yumuşak silme; liste imleci updated_at + id; FULLTEXT arama).
 CREATE TABLE chats (
   id CHAR(36) PRIMARY KEY,
   user_id CHAR(36) NOT NULL,
@@ -23,7 +23,7 @@ CREATE TABLE chats (
   KEY ix_chats_user_list (user_id, deleted_at, updated_at),
   KEY ix_chats_project (project_id, deleted_at, updated_at),
   UNIQUE KEY uq_chats_share (share_token),
-  FULLTEXT KEY ft_chats_text (title, last_message_preview) WITH PARSER ngram,
+  FULLTEXT KEY ft_chats_text (title, last_message_preview),
   CONSTRAINT fk_chats_user_id FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE,
   CONSTRAINT fk_chats_assistant_id FOREIGN KEY (assistant_id) REFERENCES assistants (id) ON DELETE SET NULL,
   CONSTRAINT fk_chats_project_id FOREIGN KEY (project_id) REFERENCES projects (id) ON DELETE SET NULL
