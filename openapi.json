@@ -5126,6 +5126,133 @@
         }
       }
     },
+    "/voices/speech": {
+      "post": {
+        "tags": [
+          "content"
+        ],
+        "summary": "Metni seçili sesle MP3 yapar (ElevenLabs) { url } — Pro; anahtar yoksa 503 TTS_UNAVAILABLE",
+        "operationId": "post_voices_speech",
+        "security": [
+          {
+            "firebase": []
+          }
+        ],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Başarılı",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "success"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "url": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "url"
+                      ],
+                      "additionalProperties": false
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Hata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "message",
+                    "code"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "error"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "nullable": true
+                    },
+                    "errors": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "field": {
+                            "type": "string"
+                          },
+                          "message": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "voice_id": {
+                    "type": "string",
+                    "pattern": "^[a-z0-9_]{2,24}$"
+                  },
+                  "text": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2500
+                  }
+                },
+                "required": [
+                  "voice_id",
+                  "text"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      }
+    },
     "/feedback": {
       "post": {
         "tags": [
@@ -5815,6 +5942,9 @@
                               "is_quick_pick": {
                                 "type": "boolean"
                               },
+                              "requires_premium": {
+                                "type": "boolean"
+                              },
                               "icon_url": {
                                 "nullable": true,
                                 "type": "string"
@@ -5831,6 +5961,7 @@
                               "is_featured",
                               "featured_order",
                               "is_quick_pick",
+                              "requires_premium",
                               "icon_url"
                             ],
                             "additionalProperties": false
@@ -9895,6 +10026,9 @@
                               "is_quick_pick": {
                                 "type": "boolean"
                               },
+                              "requires_premium": {
+                                "type": "boolean"
+                              },
                               "icon_url": {
                                 "nullable": true,
                                 "type": "string"
@@ -9911,6 +10045,7 @@
                               "is_featured",
                               "featured_order",
                               "is_quick_pick",
+                              "requires_premium",
                               "icon_url"
                             ],
                             "additionalProperties": false
@@ -12425,6 +12560,7 @@
             "firebase": []
           }
         ],
+        "x-premium": true,
         "parameters": [],
         "responses": {
           "202": {
@@ -14045,6 +14181,18 @@
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
                         },
+                        "messages_left": {
+                          "nullable": true,
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "messages_limit": {
+                          "nullable": true,
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
                         "store": {
                           "type": "string"
                         },
@@ -14099,6 +14247,8 @@
                       "required": [
                         "plan",
                         "token_balance",
+                        "messages_left",
+                        "messages_limit",
                         "store",
                         "renews_at",
                         "trial_ends_at",
@@ -14380,6 +14530,18 @@
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
                         },
+                        "messages_left": {
+                          "nullable": true,
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "messages_limit": {
+                          "nullable": true,
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
                         "store": {
                           "type": "string"
                         },
@@ -14434,6 +14596,8 @@
                       "required": [
                         "plan",
                         "token_balance",
+                        "messages_left",
+                        "messages_limit",
                         "store",
                         "renews_at",
                         "trial_ends_at",
@@ -14567,6 +14731,18 @@
                           "minimum": -9007199254740991,
                           "maximum": 9007199254740991
                         },
+                        "messages_left": {
+                          "nullable": true,
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "messages_limit": {
+                          "nullable": true,
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
                         "store": {
                           "type": "string"
                         },
@@ -14621,6 +14797,8 @@
                       "required": [
                         "plan",
                         "token_balance",
+                        "messages_left",
+                        "messages_limit",
                         "store",
                         "renews_at",
                         "trial_ends_at",

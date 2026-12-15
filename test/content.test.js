@@ -185,3 +185,25 @@ test('performans: sabit içerik listeleri (büyük tabloda da hızlı, ≤ 5 sor
     t.deps.cache.invalidate('content');
   }
 });
+
+test('POST /voices/speech: Pro ister, sesi üretip adres döner', async () => {
+  const calls = [];
+  const s = await setup({ overrides: { speech: { enabled: true, synthesize: async (v, txt) => { calls.push([v, txt]); return `https://cdn/x/${v}.mp3`; } } } });
+  try {
+    const auth = { token: 'test:tts' };
+    const free = await s.request('POST', '/voices/speech', { ...auth, body: { voice_id: 'nova', text: 'Merhaba' } });
+    assert.equal(free.status, 403);
+    const me = await s.request('GET', '/voices', auth);
+    assert.equal(me.status, 200);
+    const u = await s.deps.db.one("SELECT id FROM users WHERE firebase_uid = 'tts'");
+    await s.deps.db.run("INSERT INTO entitlements (user_id, entitlement) VALUES (?, 'premium')", [u.id]);
+    const ok = await s.request('POST', '/voices/speech', { ...auth, body: { voice_id: 'orion', text: 'Merhaba' } });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.body.data.url, 'https://cdn/x/orion.mp3');
+    assert.deepEqual(calls, [['orion', 'Merhaba']]);
+    const bad = await s.request('POST', '/voices/speech', { ...auth, body: { voice_id: 'yok', text: 'Merhaba' } });
+    assert.equal(bad.status, 404);
+  } finally {
+    await s.close();
+  }
+});

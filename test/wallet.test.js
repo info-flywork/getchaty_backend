@@ -7,7 +7,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { test, before, after } = require('node:test');
 const { setup } = require('./helpers');
-const { FREE_DAILY_TOKENS, PLAN_MONTHLY_TOKENS, PRO_DAILY_MESSAGE_CAP } = require('../src/modules/wallet/service');
+const {
+  FREE_DAILY_TOKENS, PLAN_MONTHLY_TOKENS, PRO_DAILY_MESSAGE_CAP, FREE_DAILY_MESSAGES, FREE_DAILY_PHOTOS, FREE_DAILY_IMAGES,
+} = require('../src/modules/wallet/service');
 
 /** Sahte RevenueCat: testler abone durumunu `rc.sub` ile değiştirir */
 const rc = {
@@ -170,10 +172,12 @@ test('Pro bitince plan hakkı sıfırlanır', async () => {
   assert.equal(r.body.data.token_balance, FREE_DAILY_TOKENS);
 });
 
-test('chargeText: ücretsizde model.token_cost düşer; Pro’da 0 ve günlük sınırdan sonra 429', async () => {
+test('chargeText: ücretsizde token düşmez, model fark etmeksizin 1 mesaj hakkı; Pro’da 0 ve günlük sınırdan sonra 429', async () => {
   const f = await userOf('t1');
-  assert.equal(await t.deps.wallet.chargeText({ id: f.id, locale: f.locale }, { token_cost: 2 }, { reason: 'chat', refId: 'a' }), 2);
-  assert.equal(await t.deps.wallet.balance({ id: f.id }), FREE_DAILY_TOKENS - 2);
+  assert.equal(await t.deps.wallet.chargeText({ id: f.id, locale: f.locale }, { token_cost: 3 }, { reason: 'chat', refId: 'a' }), 0);
+  assert.equal(await t.deps.wallet.balance({ id: f.id }), FREE_DAILY_TOKENS);
+  const used = await t.deps.db.one("SELECT COUNT(*) AS n FROM free_usage WHERE user_id = ? AND kind = 'message'", [f.id]);
+  assert.equal(Number(used.n), 1);
 
   const p = await userOf('t2');
   await t.deps.db.run("INSERT INTO entitlements (user_id, entitlement, product_id, store, expires_at) VALUES (?, 'premium', 'x', 'APP_STORE', ?)", [p.id, new Date(Date.now() + 90 * 86_400_000)]);
@@ -283,8 +287,79 @@ test('performans: GET /me/billing (2000+ satın alma / defter satırı) ve /bill
   }
   const p = await t.perf('GET', '/me/billing', { token: 'test:perf' });
   assert.ok(p.p95 <= 120, `p95 ${p.p95}`);
-  assert.ok(p.maxQueries <= 5, `${p.maxQueries} sorgu`);
+  assert.ok(p.maxQueries <= 6, `${p.maxQueries} sorgu`); // +1: bugünkü ücretsiz mesaj sayımı (indeksli COUNT)
   assert.ok(p.bytes <= 60_000, `${p.bytes} bayt`);
   const q = await t.perf('GET', '/billing/products', { token: 'test:perf' });
   assert.ok(q.p95 <= 120 && q.maxQueries <= 5 && q.bytes <= 60_000);
+});
+
+/** Ücretsiz hak sayısı */
+const usedOf = async (uid, kind) => Number((await t.deps.db.one('SELECT COUNT(*) AS n FROM free_usage WHERE user_id = ? AND kind = ?', [uid, kind])).n);
+
+test('ücretsiz haklar: günde 20 mesaj / 2 fotoğraf / 1 görsel (402 FREE_LIMIT_REACHED), UTC gün değişince yenilenir', async () => {
+  const u = await userOf('q1');
+  const user = { id: u.id, locale: u.locale };
+  for (const [kind, limit] of [['message', FREE_DAILY_MESSAGES], ['photo', FREE_DAILY_PHOTOS], ['image', FREE_DAILY_IMAGES]]) {
+    assert.equal(await t.deps.wallet.useFree(user, kind, { n: limit }), true);
+    await assert.rejects(() => t.deps.wallet.useFree(user, kind), (/** @type {any} */ e) => e.status === 402 && e.code === 'FREE_LIMIT_REACHED');
+    assert.equal(await usedOf(u.id, kind), limit);
+  }
+  assert.equal(FREE_DAILY_MESSAGES, 20);
+  assert.equal(FREE_DAILY_PHOTOS, 2);
+  assert.equal(FREE_DAILY_IMAGES, 1);
+  await t.deps.db.run('UPDATE free_usage SET created_at = created_at - INTERVAL 1 DAY WHERE user_id = ?', [u.id]);
+  assert.equal(await t.deps.wallet.useFree(user, 'message'), true);
+});
+
+test('GET /me/billing: ücretsizde bugün kalan mesaj hakkı (gün değişince 20), Pro’da null', async () => {
+  const u = await userOf('q9');
+  const user = { id: u.id, locale: u.locale };
+  let r = await t.request('GET', '/me/billing', tok('q9'));
+  assert.equal(r.body.data.messages_left, FREE_DAILY_MESSAGES);
+  assert.equal(r.body.data.messages_limit, FREE_DAILY_MESSAGES);
+  await t.deps.wallet.useFree(user, 'message', { n: 8 });
+  await t.deps.wallet.useFree(user, 'photo');
+  r = await t.request('GET', '/me/billing', tok('q9'));
+  assert.equal(r.body.data.messages_left, FREE_DAILY_MESSAGES - 8);
+  await t.deps.db.run('UPDATE free_usage SET created_at = created_at - INTERVAL 1 DAY WHERE user_id = ?', [u.id]);
+  r = await t.request('GET', '/me/billing', tok('q9'));
+  assert.equal(r.body.data.messages_left, FREE_DAILY_MESSAGES);
+  await t.deps.db.run("INSERT INTO entitlements (user_id, entitlement, product_id, store, expires_at) VALUES (?, 'premium', 'x', 'APP_STORE', ?)", [u.id, new Date(Date.now() + 90 * 86_400_000)]);
+  r = await t.request('GET', '/me/billing', tok('q9'));
+  assert.equal(r.body.data.messages_left, null);
+  assert.equal(r.body.data.messages_limit, null);
+});
+
+test('ücretsiz araç denemesi ömür boyu 1 (gün değişse de 403 PREMIUM_REQUIRED); her araç ayrı; kind null → yalnız Pro', async () => {
+  const u = await userOf('q2');
+  const user = { id: u.id, locale: u.locale };
+  for (const kind of ['compare', 'web_page', 'youtube', 'file_analysis', 'file_translation', 'image_transform', 'mission']) {
+    assert.equal(await t.deps.wallet.useFree(user, kind), true, kind);
+  }
+  await t.deps.db.run('UPDATE free_usage SET created_at = created_at - INTERVAL 30 DAY WHERE user_id = ?', [u.id]);
+  await assert.rejects(() => t.deps.wallet.useFree(user, 'youtube'), (/** @type {any} */ e) => e.status === 403 && e.code === 'PREMIUM_REQUIRED');
+  await assert.rejects(() => t.deps.wallet.useFree(user, null), (/** @type {any} */ e) => e.status === 403 && e.code === 'PREMIUM_REQUIRED');
+});
+
+test('iade ücretsiz hakkı ref ile geri verir (quotaRef: null → vermez); Pro’da hak sayılmaz', async () => {
+  const u = await userOf('q3');
+  const user = { id: u.id, locale: u.locale };
+  await t.deps.wallet.useFree(user, 'image', { refId: 'job-1' });
+  await t.deps.wallet.refund(user, 0, { reason: 'x', refId: 'job-1', quotaRef: null });
+  assert.equal(await usedOf(u.id, 'image'), 1);
+  await t.deps.wallet.refund(user, 0, { reason: 'x', refId: 'job-1' });
+  assert.equal(await usedOf(u.id, 'image'), 0);
+  assert.equal(await t.deps.wallet.balance(user), FREE_DAILY_TOKENS); // token iadesi yok (0)
+
+  await t.deps.db.run("INSERT INTO entitlements (user_id, entitlement, product_id, store, expires_at) VALUES (?, 'premium', 'x', 'APP_STORE', ?)", [u.id, new Date(Date.now() + 90 * 86_400_000)]);
+  for (let i = 0; i < 3; i += 1) assert.equal(await t.deps.wallet.useFree(user, 'image'), false);
+  assert.equal(await usedOf(u.id, 'image'), 0);
+});
+
+test('eşzamanlı istekler ücretsiz hakkı aşamaz (cüzdan kilidi)', async () => {
+  const u = await userOf('q4');
+  const user = { id: u.id, locale: u.locale };
+  const results = await Promise.allSettled(Array.from({ length: 5 }, () => t.deps.wallet.useFree(user, 'photo')));
+  assert.equal(results.filter((r) => r.status === 'fulfilled').length, FREE_DAILY_PHOTOS);
+  assert.equal(await usedOf(u.id, 'photo'), FREE_DAILY_PHOTOS);
 });

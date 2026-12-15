@@ -8,6 +8,8 @@ const { defineTask } = require('../tasks/service');
 const { createStudioRepository } = require('./repository');
 
 const IMAGE_COST = 4;
+/** Sohbetten istenen görsel üretilemezse mesajda kalan metin */
+const CHAT_IMAGE_FAILED = 'Görsel üretilemedi. Harcanan hak iade edildi, lütfen tekrar deneyin.';
 const TRANSFORM_COST = 4;
 const VIDEO_COST_PER_5S = 20;
 const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
@@ -89,7 +91,8 @@ function createService(deps) {
   async function refundOnce(user, taskId, input) {
     if (!(await repo.claimRefund(taskId))) return;
     const cost = Number(input?.cost ?? 0);
-    if (cost > 0) await deps.wallet.refund(user, cost, { reason: 'studio_refund', refId: taskId });
+    // token (Pro) ya da ücretsiz hak (launch'taki nonce ile yazıldı) geri verilir
+    await deps.wallet.refund(user, cost, { reason: 'studio_refund', refId: taskId, quotaRef: input?.nonce });
   }
 
   /** Dosya yolları iş kimliğinden türetilir (yetim temizliği de aynı yolları bilir) @param {string} kind @param {string} taskId */
@@ -116,12 +119,15 @@ function createService(deps) {
    */
   async function launch(user, kind, job) {
     const nonce = randomUUID();
-    await deps.wallet.spend(user, job.cost, { reason: job.reason, refId: nonce });
+    // ücretsiz kullanıcı token harcamaz, job.quota hakkından düşer (null → yalnız Pro); Pro token öder
+    const free = await deps.wallet.useFree(user, job.quota, { refId: nonce });
+    const cost = free ? 0 : job.cost;
+    await deps.wallet.spend(user, cost, { reason: job.reason, refId: nonce });
     let queued;
     try {
-      queued = await deps.tasks.enqueue(user, kind, { ...job.input, nonce, cost: job.cost }, { etaS: job.etaS });
+      queued = await deps.tasks.enqueue(user, kind, { ...job.input, nonce, cost }, { etaS: job.etaS });
     } catch (err) {
-      await deps.wallet.refund(user, job.cost, { reason: 'studio_refund', refId: nonce });
+      await deps.wallet.refund(user, cost, { reason: 'studio_refund', refId: nonce });
       throw err;
     }
     return {
@@ -129,7 +135,7 @@ function createService(deps) {
       status: queued.status,
       eta_s: queued.eta_s,
       tool: job.tool,
-      token_cost: job.cost,
+      token_cost: cost,
       prompt: job.prompt,
       style_label: styleLabel(job.styleKey, user.locale),
       aspect_ratio: job.aspectRatio,
@@ -182,6 +188,11 @@ function createService(deps) {
       return await fn({ taskId: task.id, check, stage, input, user });
     } catch (err) {
       await refundOnce(user, task.id, input).catch((e) => logger.error('studio_refund_failed', { taskId: task.id, err: String(e) }));
+      // sohbetten istenen görsel: bekleyen eki kaldır, mesajı hata metniyle güncelle
+      if (input?.chat_message_id) {
+        await deps.db.query('UPDATE chat_messages SET attachments = NULL, content = ? WHERE id = ? AND user_id = ?',
+          [CHAT_IMAGE_FAILED, input.chat_message_id, user.id]).catch((e) => logger.error('chat_image_fail_mark', { err: String(e) }));
+      }
       throw err;
     }
   };
@@ -197,6 +208,13 @@ function createService(deps) {
     await commitMedia(user, { id, user_id: user.id, kind: 'image', tool: 'image_generator', prompt: input.prompt,
       aspect_ratio: input.aspect_ratio, token_cost: input.cost, path_full: paths.full, path_thumb: paths.thumb,
       source_media_id: ref?.id ?? null, task_id: taskId }, paths);
+    if (input.chat_message_id) {
+      await deps.db.query('UPDATE chat_messages SET attachments = ? WHERE id = ? AND user_id = ?', [JSON.stringify([{
+        id, name: String(input.prompt).slice(0, 120), kind: 'image', size_bytes: 0, page_count: null, duration_ms: null,
+        url: storage.url(paths.full), thumb_url: storage.url(paths.thumb), mime_type: 'image/webp', media_id: id,
+        width: 0, height: 0, blurhash: null,
+      }]), input.chat_message_id, user.id]);
+    }
     return { media_id: id };
   }));
 
@@ -244,9 +262,20 @@ function createService(deps) {
       await ownedMedia(user, input.reference_media_id);
       requireAi();
       return launch(user, 'studio.image', {
-        cost: IMAGE_COST, reason: 'studio_image', etaS: 25, tool: 'image_generator', prompt: input.prompt, styleKey: null,
+        cost: IMAGE_COST, quota: 'image', reason: 'studio_image', etaS: 25, tool: 'image_generator', prompt: input.prompt, styleKey: null,
         aspectRatio: input.aspect_ratio,
         input: { prompt: input.prompt, aspect_ratio: input.aspect_ratio, reference_media_id: input.reference_media_id ?? null },
+      });
+    },
+
+    /** Sohbetten görsel: görsel hakkı / token düşülür, iş bitince `chatMessageId` mesajının eki doldurulur
+     * @param {any} user @param {{ prompt: string, chatMessageId: string }} input */
+    async startChatImage(user, input) {
+      requireAi();
+      return launch(user, 'studio.image', {
+        cost: IMAGE_COST, quota: 'image', reason: 'chat_image', etaS: 25, tool: 'image_generator', prompt: input.prompt, styleKey: null,
+        aspectRatio: '1:1',
+        input: { prompt: input.prompt, aspect_ratio: '1:1', reference_media_id: null, chat_message_id: input.chatMessageId },
       });
     },
 
@@ -256,7 +285,7 @@ function createService(deps) {
       requireAi();
       const prompt = `${/** @type {Record<string, string>} */ (STYLE_PROMPTS)[input.style]}. ${/** @type {Record<string, string>} */ (SIMILARITY_PROMPTS)[input.similarity]}`;
       return launch(user, 'studio.transform', {
-        cost: TRANSFORM_COST, reason: 'studio_transform', etaS: 25, tool: 'image_transformer', prompt, styleKey: input.style,
+        cost: TRANSFORM_COST, quota: 'image_transform', reason: 'studio_transform', etaS: 25, tool: 'image_transformer', prompt, styleKey: input.style,
         aspectRatio: '1:1',
         input: { media_id: input.media_id, style: input.style, similarity: input.similarity, prompt, aspect_ratio: '1:1' },
       });
@@ -267,7 +296,7 @@ function createService(deps) {
       await ownedMedia(user, input.start_media_id);
       if (!extra('FAL_KEY')) throw unavailable('Video servisi yapılandırılmamış', 'VIDEO_NOT_CONFIGURED');
       return launch(user, 'studio.video', {
-        cost: VIDEO_COST_PER_5S * (input.duration_sec / 5), reason: 'studio_video', etaS: 90, tool: 'video_generator',
+        cost: VIDEO_COST_PER_5S * (input.duration_sec / 5), quota: null, reason: 'studio_video', etaS: 90, tool: 'video_generator',
         prompt: input.prompt, styleKey: null, aspectRatio: input.aspect_ratio,
         input: { prompt: input.prompt, duration_sec: input.duration_sec, aspect_ratio: input.aspect_ratio, motion: input.motion,
           start_media_id: input.start_media_id ?? null },

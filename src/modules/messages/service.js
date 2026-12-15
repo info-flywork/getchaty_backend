@@ -1,11 +1,34 @@
 'use strict';
 
 const { randomUUID } = require('node:crypto');
-const { AppError, notFound, unprocessable } = require('../../core/errors');
+const { AppError, forbidden, notFound, unprocessable } = require('../../core/errors');
 const { createMessagesRepository } = require('./repository');
 
 /** Bağlama giren son mesaj sayısı */
 const CONTEXT_MESSAGES = 20;
+/** Görsel isteğini modele tanıtır: yanıt bu işaretle başlarsa sunucu görsel üretir */
+const IMAGE_MARKER = '[[IMAGE]]';
+const IMAGE_INSTRUCTION = `You can create images. When the user asks you to create, draw, generate or design an image, picture, `
+  + `illustration, logo or photo, reply with exactly two lines and nothing else: line 1 = "${IMAGE_MARKER} " followed by a detailed `
+  + `English image prompt; line 2 = one short sentence, in the reply language, telling the user the image is being prepared. `
+  + `Never use this format for any other request.`;
+const IMAGE_PROMPT_MAX = 1000;
+
+/** Model yanıtı görsel isteği mi? @param {string} text @returns {{ prompt: string, caption: string } | null} */
+function parseImageRequest(text) {
+  const t = String(text ?? '').trim();
+  if (!t.startsWith(IMAGE_MARKER)) return null;
+  const [first, ...rest] = t.split('\n');
+  const prompt = first.slice(IMAGE_MARKER.length).trim().slice(0, IMAGE_PROMPT_MAX);
+  if (!prompt) return null;
+  return { prompt, caption: rest.join('\n').trim() || 'Görseliniz hazırlanıyor…' };
+}
+
+/** Üretilmekte olan görselin yer tutucu eki (FileItem; url boş = hazırlanıyor) @param {string} replyId @param {string} prompt */
+const pendingImage = (replyId, prompt) => ({
+  id: `pending_${replyId}`, name: prompt.slice(0, 120), kind: 'image', size_bytes: 0, page_count: null, duration_ms: null,
+  url: '', thumb_url: null, mime_type: 'image/webp', media_id: '', width: 0, height: 0, blurhash: null,
+});
 /** Belge ekinin istemde üst sınırı (karakter) */
 const DOC_MAX_CHARS = 50_000;
 /** Asistan bilgi dosyalarının sistem isteminde toplam üst sınırı (karakter) */
@@ -101,8 +124,8 @@ function createService(deps) {
   }
 
   /** Dış çağrı sonrası hata → harcama iade edilir (iade hatası asıl hatayı gizlemez) */
-  async function refundQuietly(user, cost, refId) {
-    await deps.wallet.refund(user, cost, { reason: 'chat_message_failed', refId }).catch((/** @type {any} */ e) =>
+  async function refundQuietly(user, cost, refId, quotaRef = refId) {
+    await deps.wallet.refund(user, cost, { reason: 'chat_message_failed', refId, quotaRef }).catch((/** @type {any} */ e) =>
       deps.logger.warn('chat_refund_failed', { err: String(e) }));
   }
 
@@ -156,6 +179,7 @@ function createService(deps) {
     const lang = typeof tools.response_language === 'string' && /^[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8})*$/.test(tools.response_language)
       ? tools.response_language : localeOf(user);
     parts.push(`Reply in the language "${lang}" unless the user clearly writes in another language.`);
+    parts.push(IMAGE_INSTRUCTION);
     if (tools.memory === true) parts.push('Use relevant details from earlier in this conversation to personalise the answer.');
     return parts.join('\n\n');
   }
@@ -181,7 +205,8 @@ function createService(deps) {
     await repo.insertMany([
       { id: randomUUID(), chatId: chat.id, userId: user.id, role: 'user', content: userContent, attachments, createdAt: new Date(now) },
       { id: replyId, chatId: chat.id, userId: user.id, role: 'assistant', content: reply.content, modelId: reply.modelId,
-        modelName: reply.modelName, webSearch: reply.webSearch, sourceLabel: reply.sourceLabel, tokenCost, createdAt: new Date(now + 1) },
+        modelName: reply.modelName, webSearch: reply.webSearch, sourceLabel: reply.sourceLabel, attachments: reply.attachments ?? [],
+        tokenCost, createdAt: new Date(now + 1) },
     ], conn);
     await deps.chats.touch(chat.id, reply.content, 2, conn);
     return toMessage(await repo.find(user.id, chat.id, replyId, conn));
@@ -209,6 +234,9 @@ function createService(deps) {
      * @param {any} user @param {{ id: string, content: string, attachments: { media_id: string }[], web_search: boolean, tools: Record<string, unknown> }} input */
     async createChatsMessages(user, input) {
       const chat = await mustChat(user, input.id);
+      if (chat.kind === 'voice' && !(await deps.entitlements.isActive(user.id))) {
+        throw forbidden('Sesli sohbet Pro üyelere açık', 'PREMIUM_REQUIRED');
+      }
       const model = await chatModel(user, chat);
       const webSearch = input.web_search || input.tools.web_search === true;
       const att = await resolveAttachments(user, input.attachments, model);
@@ -219,9 +247,28 @@ function createService(deps) {
       const prompt = [input.content, ...extra].join('\n\n');
 
       const replyId = randomUUID();
-      const cost = await deps.wallet.chargeText(user, model, { reason: 'chat_message', refId: replyId });
+      // ücretsizde: mesaj hakkı + eklenen her fotoğraf için fotoğraf hakkı (sesli mesaj da bir mesaj sayılır)
+      const cost = await deps.wallet.chargeText(user, model, { reason: 'chat_message', refId: replyId, photos: att.images.length });
       try {
         const out = await generate(model, [...history, { role: 'user', content: prompt }], system, { webSearch, images: att.images });
+        const image = parseImageRequest(out.content);
+        if (image) {
+          // görsel isteği: önce bekleyen ekli yanıt yazılır (iş bitince worker eki doldurur), sonra iş başlar
+          const pending = await appendExchange(user, chat, {
+            userContent: input.content, attachments: att.items, tokenCost: cost,
+            reply: { id: replyId, content: image.caption, modelId: model.id, modelName: model.name, webSearch: false,
+              sourceLabel: null, attachments: [pendingImage(replyId, image.prompt)] },
+          });
+          try {
+            await deps.studio.startChatImage(user, { prompt: image.prompt, chatMessageId: replyId });
+            return pending;
+          } catch (err) {
+            // hak bitti / servis yok: yanıt metni sebebi söyler, ek kalkar (mesaj hakkı yanıt verildiği için harcanmış sayılır)
+            const reason = err instanceof AppError ? err.message : 'Görsel üretilemedi, lütfen tekrar deneyin.';
+            await repo.setImageFailed(user.id, replyId, reason);
+            return toMessage(await repo.find(user.id, chat.id, replyId));
+          }
+        }
         return await appendExchange(user, chat, {
           userContent: input.content, attachments: att.items, tokenCost: cost,
           reply: { id: replyId, content: out.content, modelId: model.id, modelName: model.name, webSearch, sourceLabel: out.sourceLabel },
@@ -245,7 +292,8 @@ function createService(deps) {
       const system = await buildSystem(user, chat, {});
       const webSearch = Boolean(msg.web_search);
 
-      const cost = await deps.wallet.chargeText(user, model, { reason: 'chat_regenerate', refId: msg.id });
+      const quotaRef = randomUUID(); // aynı mesaj birden çok kez üretilebilir: hak kaydı her denemede ayrı
+      const cost = await deps.wallet.chargeText(user, model, { reason: 'chat_regenerate', refId: msg.id, quotaRef });
       try {
         const out = await generate(model, history, system, { webSearch });
         const later = await repo.hasAfter(chat.id, msg.created_at, msg.id);
@@ -256,7 +304,7 @@ function createService(deps) {
           await deps.chats.touch(chat.id, later ? chat.last_message_preview : out.content, 0, conn);
         });
       } catch (err) {
-        await refundQuietly(user, cost, msg.id);
+        await refundQuietly(user, cost, msg.id, quotaRef);
         throw err;
       }
       return toMessage(await repo.find(user.id, chat.id, msg.id));
@@ -350,4 +398,4 @@ function createService(deps) {
   };
 }
 
-module.exports = { createService };
+module.exports = { createService, parseImageRequest };

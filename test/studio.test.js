@@ -48,8 +48,13 @@ async function userOf(uid) {
   return t.deps.db.one('SELECT * FROM users WHERE firebase_uid = ?', [uid]);
 }
 
-/** Satın alınmış token yükler (başlangıç bakiyesi belli olsun) */
+/** Pro + satın alınmış token (başlangıç bakiyesi belli olsun) */
 async function fund(user, purchased = 100) {
+  // token yolu yalnız Pro'da (ücretsiz kullanıcı token değil hak kullanır) → Pro yap, plan hakkını sıfırla
+  await t.deps.db.run(
+    "INSERT INTO entitlements (user_id, entitlement, product_id, store, expires_at) SELECT ?, 'premium', 'x', 'APP_STORE', ? FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM entitlements WHERE user_id = ?)",
+    [user.id, new Date(Date.now() + 90 * 86_400_000), user.id],
+  );
   await t.deps.wallet.balance(user);
   await t.deps.db.run('UPDATE token_wallets SET free_balance = 0, plan_balance = 0, purchased_balance = ? WHERE user_id = ?', [purchased, user.id]);
 }
@@ -207,6 +212,32 @@ test('sahiplik: başkasının referans / kaynak medyası 404 MEDIA_NOT_FOUND, to
   assert.equal(await t.deps.wallet.balance(thief), 100);
 });
 
+test('ücretsiz: günde 1 görsel (token 0, ikincisi 402 FREE_LIMIT_REACHED); başarısız iş hakkı geri verir; video 403', async () => {
+  process.env.OPENROUTER_API_KEY = 'sk-test';
+  const token = 'test:freeimg';
+  const user = await userOf('freeimg');
+  const used = async (kind) => Number((await t.deps.db.one('SELECT COUNT(*) AS n FROM free_usage WHERE user_id = ? AND kind = ?', [user.id, kind])).n);
+  await fakeAi({ failWith: 400 });
+  const bad = await t.request('POST', '/studio/images', { token, body: { prompt: 'bir kedi', aspect_ratio: '1:1' } });
+  assert.equal(bad.status, 202);
+  assert.equal((await waitTask(token, bad.body.data.task_id)).status, 'failed');
+  assert.equal(await used('image'), 0); // başarısız üretim hak yemez
+
+  await fakeAi();
+  const r = await t.request('POST', '/studio/images', { token, body: { prompt: 'bir kedi', aspect_ratio: '1:1' } });
+  assert.equal(r.status, 202);
+  assert.equal(r.body.data.token_cost, 0);
+  assert.equal((await waitTask(token, r.body.data.task_id)).status, 'done');
+  assert.equal(await t.deps.wallet.balance(user), 10); // token harcanmadı
+  const again = await t.request('POST', '/studio/images', { token, body: { prompt: 'bir köpek', aspect_ratio: '1:1' } });
+  assert.equal(again.status, 402);
+  assert.equal(code(again), 'FREE_LIMIT_REACHED');
+
+  const v = await t.request('POST', '/studio/videos', { token, body: { prompt: 'yağmurlu sokak', duration_sec: 5, aspect_ratio: '9:16', motion: 'balanced' } });
+  assert.equal(v.status, 403);
+  assert.equal(code(v), 'PREMIUM_REQUIRED');
+});
+
 test('görsel üretme hatası: görev failed olur, token iade edilir', async () => {
   process.env.OPENROUTER_API_KEY = 'sk-test';
   const user = await userOf('imgfail');
@@ -307,7 +338,8 @@ test('POST /studio/videos: 202 + sözleşme; 10 sn → 40 token; iş biter, MP4 
 test('POST /studio/videos: süre 7 / hareket bilinmiyor / oran 4:5 → 422', async () => {
   const base = { prompt: 'yağmurlu sokak', duration_sec: 5, aspect_ratio: '9:16', motion: 'balanced' };
   const bads = [{ duration_sec: 7 }, { motion: 'wild' }, { aspect_ratio: '4:5' }, { duration_sec: '5' }];
-  for (const [i, bad] of bads.entries()) { // video ucu dakikada 3 istek: her durum ayrı kullanıcı
+  for (const [i, bad] of bads.entries()) { // video ucu dakikada 3 istek: her durum ayrı kullanıcı (video yalnız Pro)
+    await fund(await userOf(`vidval${i}`));
     assert.equal((await t.request('POST', '/studio/videos', { token: `test:vidval${i}`, body: { ...base, ...bad } })).status, 422);
   }
 });
@@ -464,4 +496,40 @@ test('servis API: recent / listByProject / search yalnızca kendi kayıtlarını
   assert.equal((await t.deps.studio.search(a, 'ejderha', 10)).length, 1);
   assert.equal((await t.deps.studio.search(a, 'x', 10)).length, 0);
   assert.equal((await t.deps.studio.listByProject(a, randomUUID(), 10)).length, 0);
+});
+
+// ---- sohbetten görsel ----
+
+test('sohbet: model görsel işareti verirse bekleyen ekli yanıt döner, iş bitince ek görselle dolar', async () => {
+  process.env.OPENROUTER_API_KEY = 'sk-test';
+  const token = 'test:chatimg';
+  const user = await userOf('chatimg');
+  await fund(user);
+  await fakeAi({ text: '[[IMAGE]] A cozy cabin by a misty lake, watercolor\nGörseliniz hazırlanıyor.' });
+  const c = await t.request('POST', '/chats', { token, body: { model_id: 'gpt-5-6' } });
+  assert.equal(c.status, 201, JSON.stringify(c.body));
+  const chatId = c.body.data.id;
+  const r = await t.request('POST', `/chats/${chatId}/messages`, { token, body: { content: 'göl kenarında kulübe çiz' } });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  const reply = r.body.data;
+  assert.equal(reply.content, 'Görseliniz hazırlanıyor.');
+  assert.equal(reply.attachments.length, 1);
+  assert.equal(reply.attachments[0].kind, 'image');
+  assert.equal(reply.attachments[0].url, '');
+
+  let att = null;
+  for (let i = 0; i < 200 && !att?.url; i += 1) {
+    const list = await t.request('GET', `/chats/${chatId}/messages`, { token });
+    att = list.body.data.items.find((m) => m.id === reply.id).attachments[0];
+    if (!att?.url) await new Promise((ok) => setTimeout(ok, 25));
+  }
+  assert.ok(att?.url?.includes('studio/images/'), 'görsel eki dolmalı');
+  assert.ok(att.media_id);
+});
+
+test('sohbet: işaretsiz yanıt normal metin olarak kalır', () => {
+  const { parseImageRequest } = require('../src/modules/messages/service');
+  assert.equal(parseImageRequest('Merhaba'), null);
+  assert.equal(parseImageRequest('[[IMAGE]]   '), null);
+  assert.deepEqual(parseImageRequest('[[IMAGE]] a cat'), { prompt: 'a cat', caption: 'Görseliniz hazırlanıyor…' });
 });

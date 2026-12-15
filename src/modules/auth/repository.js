@@ -62,10 +62,14 @@ class UserRepository {
       await this.db.run(
         `UPDATE users SET email = COALESCE(?, email), email_verified = GREATEST(email_verified, ?),
            phone = COALESCE(?, phone), last_login_at = UTC_TIMESTAMP(3),
+           display_name = IF(display_name IS NULL OR display_name = '', ?, display_name),
+           photo_url = COALESCE(photo_url, ?),
+           auth_provider = IF(auth_provider = 'anonymous' AND ? <> 'anonymous', ?, auth_provider),
            deleted_at = IF(purge_after > UTC_TIMESTAMP(3), NULL, deleted_at),
            purge_after = IF(purge_after > UTC_TIMESTAMP(3), NULL, purge_after)
          WHERE id = ?`,
-        [fields.email, fields.email_verified, fields.phone, existing.id],
+        [fields.email, fields.email_verified, fields.phone, d.name?.slice(0, 100) || null, d.picture ?? null,
+          fields.auth_provider, fields.auth_provider, existing.id],
       );
       return { user: /** @type {UserRow} */ (await this.findByFirebaseUid(d.uid)), created: false };
     }

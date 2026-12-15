@@ -56,6 +56,9 @@ const tok = (who) => ({ token: `test:${who}` });
 const M = ['gpt-5-6', 'claude-haiku-5-5', 'gemini-3-6-flash', 'gpt-5-4-nano', 'deepseek-v4-1-flash'];
 const compare = (who, body) => t.request('POST', '/compare', { ...tok(who), body });
 const balance = async (uid) => t.deps.wallet.balance(await t.deps.db.one('SELECT * FROM users WHERE firebase_uid = ?', [uid]));
+/** Ücretsiz hak kullanımı (free_usage) */
+const usage = async (uid, kind) => Number((await t.deps.db.one(
+  'SELECT COUNT(*) AS n FROM free_usage f JOIN users u ON u.id = f.user_id WHERE u.firebase_uid = ? AND f.kind = ?', [uid, kind])).n);
 const answers = (id) => t.deps.db.query('SELECT model_id, is_selected, feedback, position FROM comparison_answers WHERE comparison_id = ? ORDER BY position', [id]);
 
 test('uçlar kimlik ister', async () => {
@@ -65,7 +68,7 @@ test('uçlar kimlik ister', async () => {
   assert.equal((await t.request('PATCH', '/compare/x1/answers/x1/feedback')).status, 401);
 });
 
-test('POST /compare sözleşmeye uyar, sıra model_ids gibi, ilk yanıt seçili, ücret toplu', async () => {
+test('POST /compare sözleşmeye uyar, sıra model_ids gibi, ilk yanıt seçili; ücretsizde token değil tek deneme hakkı düşer', async () => {
   behavior = {};
   await t.request('GET', '/models', tok('shape'));
   const before = await balance('shape');
@@ -78,7 +81,8 @@ test('POST /compare sözleşmeye uyar, sıra model_ids gibi, ilk yanıt seçili,
   assert.equal(r.body.data.answers[0].model_name, 'GPT-5.6');
   assert.equal(r.body.data.answers[0].content, `Yanıt: ${M[0]}`);
   assert.ok(r.body.data.answers.every((a) => a.latency_ms >= 1 && a.feedback === 'none'));
-  assert.equal(await balance('shape'), before - 3);
+  assert.equal(await balance('shape'), before);
+  assert.equal(await usage('shape', 'compare'), 1);
 });
 
 test('doğrulama: model sayısı, tekrar, boş soru, bilinmeyen alan, bozuk chat_id → 422; bilinmeyen model → 422', async () => {
@@ -104,19 +108,23 @@ test('premium model: ücretsiz kullanıcıya 403 ve ücret düşmez', async () =
   assert.equal(await balance('prem'), before);
 });
 
-test('bakiye yetmezse 402 ve hiçbir model çalışmaz', async () => {
-  await t.request('GET', '/models', tok('poor'));
-  const user = await t.deps.db.one('SELECT * FROM users WHERE firebase_uid = ?', ['poor']);
-  await t.deps.wallet.spend(user, (await balance('poor')) - 1, { reason: 'test' });
+test('ücretsiz deneme kullanıldıysa 403 PREMIUM_REQUIRED ve hiçbir model çalışmaz; Pro sınırsız', async () => {
+  behavior = {};
+  assert.equal((await compare('poor', { question: 'Soru', model_ids: M.slice(0, 2) })).status, 201);
   asked.length = 0;
   const r = await compare('poor', { question: 'Soru', model_ids: M.slice(0, 2) });
-  assert.equal(r.status, 402);
-  assert.equal(r.body.code, 'INSUFFICIENT_TOKENS');
+  assert.equal(r.status, 403);
+  assert.equal(r.body.code, 'PREMIUM_REQUIRED');
   assert.equal(asked.length, 0);
-  assert.equal(await balance('poor'), 1);
+  assert.equal(await usage('poor', 'compare'), 1);
+
+  const pro = await t.deps.db.one('SELECT id FROM users WHERE firebase_uid = ?', ['poor']);
+  await t.deps.db.run("INSERT INTO entitlements (user_id, entitlement, product_id, store, expires_at) VALUES (?, 'premium', 'x', 'APP_STORE', ?)", [pro.id, new Date(Date.now() + 90 * 86_400_000)]);
+  assert.equal((await compare('poor', { question: 'Soru', model_ids: M.slice(0, 2) })).status, 201);
+  assert.equal(await usage('poor', 'compare'), 1); // Pro'da hak sayılmaz
 });
 
-test('başarısız model boş içerik + 0 ms döner ve iade edilir; ilk BAŞARILI yanıt seçili', async () => {
+test('başarısız model boş içerik + 0 ms döner; deneme hakkı yine kullanılmış sayılır; ilk BAŞARILI yanıt seçili', async () => {
   behavior = { [M[0]]: new Error('düştü') };
   await t.request('GET', '/models', tok('partial'));
   const before = await balance('partial');
@@ -125,11 +133,12 @@ test('başarısız model boş içerik + 0 ms döner ve iade edilir; ilk BAŞARIL
   const [a, b, c] = r.body.data.answers;
   assert.deepEqual([a.content, a.latency_ms, a.is_selected], ['', 0, false]);
   assert.deepEqual([b.is_selected, c.is_selected], [true, false]);
-  assert.equal(await balance('partial'), before - 2);
+  assert.equal(await balance('partial'), before);
+  assert.equal(await usage('partial', 'compare'), 1);
   behavior = {};
 });
 
-test('hepsi başarısızsa 502, ücret iade, kayıt yok', async () => {
+test('hepsi başarısızsa 502, deneme hakkı geri verilir, kayıt yok', async () => {
   behavior = { [M[0]]: new Error('a'), [M[1]]: new Error('b') };
   await t.request('GET', '/models', tok('allfail'));
   const before = await balance('allfail');
@@ -137,6 +146,7 @@ test('hepsi başarısızsa 502, ücret iade, kayıt yok', async () => {
   assert.equal(r.status, 502);
   assert.equal(r.body.code, 'AI_UPSTREAM_ERROR');
   assert.equal(await balance('allfail'), before);
+  assert.equal(await usage('allfail', 'compare'), 0);
   const u = await t.deps.db.one('SELECT id FROM users WHERE firebase_uid = ?', ['allfail']);
   assert.equal((await t.deps.db.query('SELECT id FROM comparisons WHERE user_id = ?', [u.id])).length, 0);
   behavior = {};
@@ -149,7 +159,7 @@ test('chat_id sahipliği: başkasının sohbeti → 404', async () => {
   assert.equal((await compare('chatowner', { question: 'Soru', model_ids: M.slice(0, 2), chat_id: chat.id })).status, 201);
 });
 
-test('model ekle: 201 sözleşme, aynı model ücretsiz mevcut yanıt, 4 üstü 409', async () => {
+test('model ekle: 201 sözleşme, ücretsizde mesaj hakkından düşer, aynı model ücretsiz mevcut yanıt, 4 üstü 409', async () => {
   const cmp = (await compare('add', { question: 'Soru', model_ids: M.slice(0, 2) })).body.data;
   const url = `/compare/${cmp.id}/answers`;
   const before = await balance('add');
@@ -157,11 +167,12 @@ test('model ekle: 201 sözleşme, aynı model ücretsiz mevcut yanıt, 4 üstü 
   assert.equal(r.status, 201, JSON.stringify(r.body));
   assertShape(r.body.data, fixture('comparison_answer.json'));
   assert.equal(r.body.data.is_selected, false);
-  assert.equal(await balance('add'), before - 1);
+  assert.equal(await balance('add'), before);
+  assert.equal(await usage('add', 'message'), 1);
   const again = await t.request('POST', url, { ...tok('add'), body: { model_id: M[2] } });
   assert.equal(again.status, 201);
   assert.equal(again.body.data.content, r.body.data.content);
-  assert.equal(await balance('add'), before - 1);
+  assert.equal(await usage('add', 'message'), 1);
   assert.equal((await t.request('POST', url, { ...tok('add'), body: { model_id: M[3] } })).status, 201);
   const over = await t.request('POST', url, { ...tok('add'), body: { model_id: M[4] } });
   assert.equal(over.status, 409);
@@ -170,13 +181,14 @@ test('model ekle: 201 sözleşme, aynı model ücretsiz mevcut yanıt, 4 üstü 
   assert.equal((await t.request('POST', url, { ...tok('add'), body: { model_id: M[2], x: 1 } })).status, 422);
 });
 
-test('model ekle: üretim hatasında 502 + iade', async () => {
+test('model ekle: üretim hatasında 502 + mesaj hakkı iade', async () => {
   const cmp = (await compare('addfail', { question: 'Soru', model_ids: M.slice(0, 2) })).body.data;
   behavior = { [M[2]]: new Error('düştü') };
   const before = await balance('addfail');
   const r = await t.request('POST', `/compare/${cmp.id}/answers`, { ...tok('addfail'), body: { model_id: M[2] } });
   assert.equal(r.status, 502);
   assert.equal(await balance('addfail'), before);
+  assert.equal(await usage('addfail', 'message'), 0);
   assert.equal((await answers(cmp.id)).length, 2);
   behavior = {};
 });

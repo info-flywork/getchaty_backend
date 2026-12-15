@@ -1,7 +1,8 @@
 'use strict';
 
 const { randomUUID } = require('node:crypto');
-const { notFound } = require('../../core/errors');
+const { notFound, forbidden, AppError } = require('../../core/errors');
+const { createSpeech } = require('./elevenlabs');
 const { createContentRepository } = require('./repository');
 
 /** i18n JSON (sürücü nesne ya da metin dönebilir) → nesne */
@@ -20,6 +21,9 @@ const localeKey = (user) => (/^[a-z]{2}/i.test(user.locale ?? '') ? user.locale.
  */
 function createService(deps) {
   const repo = createContentRepository(deps.db);
+  const ownSpeech = createSpeech({ storage: deps.storage });
+  // testler deps.speech ile sahte ses servisi verir (konteyner sonradan ekler: çağrıda çözülür)
+  const speechOf = () => deps.speech ?? ownSpeech;
 
   return {
     /** GET /content/faq — kullanıcının dilinde SSS (önbellekli).
@@ -80,12 +84,24 @@ function createService(deps) {
             id: r.id,
             name: r.name,
             description: pick(parse(r.i18n), lc).description,
+            // örnek kayıt kullanıcının dilinde (seed:voices üretir); yoksa genel kayıt
             gender: r.gender ?? null,
-            preview_url: r.preview_url ?? null,
+            preview_url: parse(r.i18n)[lc]?.preview_url ?? r.preview_url ?? null,
           })),
           next_cursor: null,
         };
       }, ['content']);
+    },
+
+    /** POST /voices/speech — seçili sesle okunuş (sesli sohbet Pro'ya açık)
+     * @param {any} user @param {{ voice_id: string, text: string }} input */
+    async createSpeech(user, input) {
+      if (!(await deps.entitlements.isActive(user.id))) throw forbidden('Sesli sohbet Pro üyelere açık', 'PREMIUM_REQUIRED');
+      const speech = speechOf();
+      if (!speech.enabled) throw new AppError(503, 'TTS_UNAVAILABLE', 'Ses servisi yapılandırılmamış');
+      const voices = await repo.voices();
+      if (!voices.some((v) => v.id === input.voice_id)) throw notFound('Ses bulunamadı');
+      return { url: await speech.synthesize(input.voice_id, input.text) };
     },
 
     /** POST /feedback — geri bildirim / değerlendirme kaydı; ekran görüntüsü kullanıcının kendi medyası olmalı.

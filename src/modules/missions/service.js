@@ -1,5 +1,6 @@
 'use strict';
 
+const { randomUUID } = require('node:crypto');
 const { z } = require('zod');
 const { AppError, notFound, conflict } = require('../../core/errors');
 const { defineTask } = require('../tasks/service');
@@ -94,8 +95,8 @@ async function runMission({ input, user, stage, deps }) {
     if (!(await repo.complete(run.id, report))) throw cancelled();
     return { run_id: run.id };
   } catch (err) {
-    // Çalışırken hata → failed + tam iade; iptal edilmişse (stop) iade orada yapıldı
-    if (/** @type {any} */ (err)?.code !== 'CANCELLED' && (await repo.fail(run.id)) && run.token_cost > 0) {
+    // Çalışırken hata → failed + tam iade (token ya da ücretsiz deneme hakkı); iptal edilmişse (stop) iade orada yapıldı
+    if (/** @type {any} */ (err)?.code !== 'CANCELLED' && (await repo.fail(run.id))) {
       await deps.wallet.refund(user, run.token_cost, { reason: 'mission_failed', refId: run.id });
     }
     throw err;
@@ -161,18 +162,18 @@ function createService(deps) {
         throw conflict(`Aynı anda en fazla ${MAX_RUNNING} görev çalışabilir`, 'LIMIT_REACHED');
       }
 
-      // Ücret: Pro → 0 (metin işi), değilse şablon ücreti (yetmezse 402)
-      const pro = await deps.entitlements.isActive(user.id);
-      const cost = pro ? 0 : Number(tpl.token_cost);
-      if (cost > 0) await deps.wallet.spend(user, cost, { reason: 'mission' });
+      // Ücret: Pro → 0 (metin işi); ücretsiz → token yok, tek görev denemesi (sonra 403 PREMIUM_REQUIRED)
+      const newId = randomUUID(); // hak kaydı görev kimliğiyle: başarısız / erken durdurulan görevde geri verilir
+      await deps.wallet.useFree(user, 'mission', { refId: newId });
+      const cost = 0;
 
       const locale = lang(user.locale);
       const steps = tpl.steps.map((s) => ({ id: s.key, title: pickTitle(s.title_i18n, locale), detail: '', status: 'pending' }));
       let runId;
       try {
-        runId = await repo.create(user.id, { templateId: tpl.id, goal: input.goal, fileId, steps, tokenCost: cost });
+        runId = await repo.create(user.id, { id: newId, templateId: tpl.id, goal: input.goal, fileId, steps, tokenCost: cost });
       } catch (err) {
-        await deps.wallet.refund(user, cost, { reason: 'mission_failed' });
+        await deps.wallet.refund(user, cost, { reason: 'mission_failed', refId: newId });
         throw err;
       }
       const task = await deps.tasks.enqueue(user, 'mission.run', { runId, templateId: tpl.id }, { etaS: tpl.estimated_minutes * 60 });
@@ -196,7 +197,7 @@ function createService(deps) {
       if (row.status === 'running' && (await repo.cancel(user.id, row.id))) {
         if (row.task_id) await repo.cancelTask(user.id, row.task_id);
         const fresh = await repo.find(user.id, row.id);
-        if (fresh.completed_steps === 0 && row.token_cost > 0) {
+        if (fresh.completed_steps === 0) { // token ya da ücretsiz deneme hakkı geri verilir
           await deps.wallet.refund(user, row.token_cost, { reason: 'mission_cancelled', refId: row.id });
         }
       }

@@ -48,8 +48,13 @@ async function userOf(uid) {
   return t.deps.db.one('SELECT * FROM users WHERE firebase_uid = ?', [uid]);
 }
 
-/** Satın alınmış token yükler (başlangıç bakiyesi belli olsun) */
+/** Pro + satın alınmış token (başlangıç bakiyesi belli olsun) */
 async function fund(user, purchased = 100) {
+  // token yolu yalnız Pro'da (ücretsiz kullanıcı token değil hak kullanır) → Pro yap, plan hakkını sıfırla
+  await t.deps.db.run(
+    "INSERT INTO entitlements (user_id, entitlement, product_id, store, expires_at) SELECT ?, 'premium', 'x', 'APP_STORE', ? FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM entitlements WHERE user_id = ?)",
+    [user.id, new Date(Date.now() + 90 * 86_400_000), user.id],
+  );
   await t.deps.wallet.balance(user);
   await t.deps.db.run('UPDATE token_wallets SET free_balance = 0, plan_balance = 0, purchased_balance = ? WHERE user_id = ?', [purchased, user.id]);
 }
@@ -474,10 +479,9 @@ async function openPage(uid) {
   return r.body.data;
 }
 
-test('POST /studio/web-pages/:id/ask: 201 ChatMessage, kaynak etiketi, mesajlar sohbete yazılır, token düşer', async () => {
+test('POST /studio/web-pages/:id/ask: 201 ChatMessage, kaynak etiketi, mesajlar sohbete yazılır; ücretsizde mesaj hakkı düşer', async () => {
   const token = 'test:wa1';
   const user = await userOf('wa1');
-  await fund(user);
   const page = await openPage('wa1');
   const calls = fakeAi({ text: 'Peribacaları aşınmayla oluşmuş.' });
   const r = await t.request('POST', `/studio/web-pages/${page.id}/ask`, { token, body: { question: 'Peribacaları nasıl oluştu?' } });
@@ -489,7 +493,7 @@ test('POST /studio/web-pages/:id/ask: 201 ChatMessage, kaynak etiketi, mesajlar 
   assert.equal(r.body.data.source_label, 'Kaynak: Kapadokya — Vikipedi');
   assert.equal(r.body.data.content, 'Peribacaları aşınmayla oluşmuş.');
   assert.match(calls[0].messages[0].content, /Peribacaları volkanik/);
-  assert.equal(await balanceOf(user), 99);
+  assert.equal((await t.deps.db.one("SELECT COUNT(*) AS n FROM free_usage WHERE user_id = ? AND kind = 'message'", [user.id])).n, 1);
   // ikinci soru: önceki mesajlar bağlama girer
   const calls2 = fakeAi({ text: 'Evet.' });
   assert.equal((await t.request('POST', `/studio/web-pages/${page.id}/ask`, { token, body: { question: 'Peki turizm?' } })).status, 201);
@@ -497,10 +501,9 @@ test('POST /studio/web-pages/:id/ask: 201 ChatMessage, kaynak etiketi, mesajlar 
   assert.equal((await t.deps.db.one('SELECT message_count FROM chats WHERE id = ?', [page.chat_id])).message_count, 4);
 });
 
-test('POST /studio/web-pages/:id/ask: sahiplik (A → B 404), doğrulama 422, bakiye yoksa 402', async () => {
+test('POST /studio/web-pages/:id/ask: sahiplik (A → B 404), doğrulama 422, mesaj hakkı bitince 402', async () => {
   const user = await userOf('wa2a');
   await userOf('wa2b');
-  await fund(user);
   const page = await openPage('wa2a');
   fakeAi();
   const r = await t.request('POST', `/studio/web-pages/${page.id}/ask`, { token: 'test:wa2b', body: { question: 'merhaba' } });
@@ -509,10 +512,10 @@ test('POST /studio/web-pages/:id/ask: sahiplik (A → B 404), doğrulama 422, ba
   for (const body of [{}, { question: '' }, { question: 'x'.repeat(2001) }, { question: 'a', chat_id: 'x' }]) {
     assert.equal((await t.request('POST', `/studio/web-pages/${page.id}/ask`, { token: 'test:wa2a', body })).status, 422);
   }
-  await fund(user, 0);
+  await t.seedRows('free_usage', 20, () => ({ user_id: user.id, kind: 'message', ref_id: 'x' }));
   const poor = await t.request('POST', `/studio/web-pages/${page.id}/ask`, { token: 'test:wa2a', body: { question: 'a' } });
   assert.equal(poor.status, 402);
-  assert.equal(code(poor), 'INSUFFICIENT_TOKENS');
+  assert.equal(code(poor), 'FREE_LIMIT_REACHED');
 });
 
 test('POST /studio/web-pages/:id/ask: yapay zekâ hatası 502, token iade, mesaj yazılmaz', async () => {

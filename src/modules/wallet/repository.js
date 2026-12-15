@@ -54,6 +54,25 @@ function createWalletRepository(db) {
       return Number(row?.n ?? 0);
     },
 
+    /** Ücretsiz kota kullanımı: `since` verilirse o andan beri, yoksa tümü @param {Date | null} since */
+    async countFreeUsage(userId, kind, since, conn) {
+      const row = since
+        ? await db.one('SELECT COUNT(*) AS n FROM free_usage WHERE user_id = ? AND kind = ? AND created_at >= ?', [userId, kind, since], conn)
+        : await db.one('SELECT COUNT(*) AS n FROM free_usage WHERE user_id = ? AND kind = ?', [userId, kind], conn);
+      return Number(row?.n ?? 0);
+    },
+
+    /** @param {number} n kaç hak */
+    addFreeUsage(userId, kind, refId, n, conn) {
+      const rows = Array.from({ length: n }, () => [userId, kind, refId]);
+      return db.run('INSERT INTO free_usage (user_id, kind, ref_id) VALUES ?', [rows], conn);
+    },
+
+    /** İş başarısız: o işe ait kota kullanımlarını geri verir */
+    releaseFreeUsage(userId, refId, conn) {
+      return db.run('DELETE FROM free_usage WHERE user_id = ? AND ref_id = ?', [userId, refId], conn);
+    },
+
     markRestore(userId) {
       return db.run(
         'INSERT INTO token_wallets (user_id, last_restore_at) VALUES (?, UTC_TIMESTAMP(3)) ON DUPLICATE KEY UPDATE last_restore_at = UTC_TIMESTAMP(3)',

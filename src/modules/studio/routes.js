@@ -31,6 +31,7 @@ module.exports = defineModule('studio', '', [
     method: 'post',
     path: '/studio/videos',
     status: 202,
+    premium: true, // video üretimi yalnız Pro
     summary: 'prompt 3–2000, duration_sec ∈ video_state.dart\'taki seçenekler (5 | 10 — sunucu sabit list',
     auth: 'required',
     rateLimit: { windowMs: 60000, max: 3 },

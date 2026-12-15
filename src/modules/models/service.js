@@ -41,6 +41,7 @@ function createService(deps) {
             is_featured: Boolean(r.is_featured),
             featured_order: r.featured_order ?? 0,
             is_quick_pick: Boolean(r.is_quick_pick),
+            requires_premium: Boolean(r.requires_premium),
             icon_url: r.icon_url ?? null,
           })),
           next_cursor: null,

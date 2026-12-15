@@ -16,6 +16,7 @@
     "register": "node scripts/register.js",
     "sync:models": "node scripts/sync_models.js",
     "seed:assistants": "node scripts/upload_seed_assets.js",
+    "seed:voices": "node scripts/voice_previews.js",
     "check": "tsc -p jsconfig.json",
     "test": "node --test --test-concurrency=1 test/*.test.js",
     "explain": "node scripts/explain.js",

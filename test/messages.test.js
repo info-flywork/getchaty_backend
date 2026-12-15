@@ -75,6 +75,9 @@ async function newChat(who, body = { model_id: MODEL }) {
 const send = (who, chatId, body, headers) => t.request('POST', `/chats/${chatId}/messages`, { ...tok(who), body, headers });
 /** Toplam token bakiyesi (cüzdan satırı tembel yaratılır → servis üzerinden) */
 const balance = async (uid) => t.deps.wallet.balance(await t.deps.db.one('SELECT * FROM users WHERE firebase_uid = ?', [uid]));
+/** Ücretsiz hak kullanımı (free_usage) */
+const usage = async (uid, kind) => Number((await t.deps.db.one(
+  'SELECT COUNT(*) AS n FROM free_usage f JOIN users u ON u.id = f.user_id WHERE u.firebase_uid = ? AND f.kind = ?', [uid, kind])).n);
 const chatRow = (id) => t.deps.db.one('SELECT title, message_count, last_message_preview FROM chats WHERE id = ?', [id]);
 const countMsgs = async (chatId) => Number((await t.deps.db.one('SELECT COUNT(*) AS n FROM chat_messages WHERE chat_id = ?', [chatId])).n);
 /** Dosya kaydı (görsel / belge / ses) — yükleme akışına girmeden */
@@ -132,14 +135,14 @@ test('sözleşme: yanıt üret (201) + liste + chat mock alanlarını taşır', 
   assert.equal(list.body.data.chat.message_count, 2);
 });
 
-test('yanıt üret: başlık, önizleme, sayaç, ücret + defter referansı, bağlam ve sistem istemi', async () => {
+test('yanıt üret: başlık, önizleme, sayaç, ücretsizde mesaj hakkı (token değil), bağlam ve sistem istemi', async () => {
   const calls = useAi([{ json: OK_REPLY('Birinci') }, { json: OK_REPLY('İkinci') }]);
   const chatId = await newChat('flow');
   const before = await balance('flow');
   const first = (await send('flow', chatId, { content: 'x'.repeat(100), tools: { response_language: 'de', memory: true, bilinmeyen: 5 } })).body.data;
-  assert.equal(await balance('flow'), before - 1);
-  const ledger = await t.deps.db.one("SELECT delta, ref_id FROM token_ledger WHERE reason = 'chat_message' AND user_id = ?", [await userId('flow')]);
-  assert.deepEqual([Number(ledger.delta), ledger.ref_id], [-1, first.id]);
+  assert.equal(await balance('flow'), before);
+  const used = await t.deps.db.one("SELECT ref_id FROM free_usage WHERE kind = 'message' AND user_id = ?", [await userId('flow')]);
+  assert.equal(used.ref_id, first.id);
   assert.deepEqual(await chatRow(chatId), { title: 'x'.repeat(60), message_count: 2, last_message_preview: 'Birinci' });
   assert.match(calls[0].body.messages[0].content, /"de"/);
   assert.match(calls[0].body.messages[0].content, /earlier in this conversation/);
@@ -171,6 +174,7 @@ test('dış çağrı hata verirse hiçbir şey yazılmaz, harcama iade edilir; I
   assert.equal(await countMsgs(chatId), 0);
   assert.equal((await chatRow(chatId)).message_count, 0);
   assert.equal(await balance('fail'), before);
+  assert.equal(await usage('fail', 'message'), 0); // başarısız mesaj hak yemez
   const again = await send('fail', chatId, { content: 'merhaba' }, { 'Idempotency-Key': 'k-1' });
   assert.equal(again.status, 201);
   assert.equal(await countMsgs(chatId), 2);
@@ -190,15 +194,53 @@ test('anahtar yok → 503 AI_NOT_CONFIGURED ve ücret düşmez; 429 → 503 AI_B
   assert.equal(await balance('nokey'), before);
 });
 
-test('bakiye yetmezse 402 INSUFFICIENT_TOKENS, hiçbir şey yazılmaz', async () => {
-  useAi([{ json: OK_REPLY() }]);
+test('ücretsiz: günlük 20 mesajdan sonra 402 FREE_LIMIT_REACHED, hiçbir şey yazılmaz; ertesi gün yenilenir; satın alınmış token kullanılmaz', async () => {
+  useAi([{ json: OK_REPLY() }, { json: OK_REPLY() }]);
   const chatId = await newChat('poor');
+  const uid = await userId('poor');
   await balance('poor');
-  await t.deps.db.run('UPDATE token_wallets SET free_balance = 0, free_refilled_on = UTC_DATE() WHERE user_id = ?', [await userId('poor')]);
+  await t.deps.db.run('UPDATE token_wallets SET purchased_balance = 100 WHERE user_id = ?', [uid]);
+  await t.seedRows('free_usage', 19, () => ({ user_id: uid, kind: 'message', ref_id: 'x' }));
+  assert.equal((await send('poor', chatId, { content: 'yirminci' })).status, 201);
   const r = await send('poor', chatId, { content: 'x' });
   assert.equal(r.status, 402);
-  assert.equal(r.body.code, 'INSUFFICIENT_TOKENS');
-  assert.equal(await countMsgs(chatId), 0);
+  assert.equal(r.body.code, 'FREE_LIMIT_REACHED');
+  assert.equal(await countMsgs(chatId), 2);
+  assert.equal(await balance('poor'), 110); // 10 günlük + 100 satın alınmış: hiçbiri harcanmadı
+  await t.deps.db.run('UPDATE free_usage SET created_at = created_at - INTERVAL 1 DAY WHERE user_id = ?', [uid]);
+  assert.equal((await send('poor', chatId, { content: 'yeni gün' })).status, 201);
+});
+
+test('ücretsiz: sohbete günde 2 fotoğraf; üçüncüsü 402, mesaj da yazılmaz; Pro sınırsız', async () => {
+  useAi([{ json: OK_REPLY() }, { json: OK_REPLY() }, { json: OK_REPLY() }]);
+  const chatId = await newChat('photo');
+  const uid = await userId('photo');
+  const [a, b, c] = [await addFile('photo', { kind: 'image', name: 'p.webp', mime: 'image/webp' }), await addFile('photo', { kind: 'image', name: 'p.webp', mime: 'image/webp' }), await addFile('photo', { kind: 'image', name: 'p.webp', mime: 'image/webp' })];
+  assert.equal((await send('photo', chatId, { content: 'iki foto', attachments: [{ media_id: a }, { media_id: b }] })).status, 201);
+  assert.equal(await usage('photo', 'photo'), 2);
+  const over = await send('photo', chatId, { content: 'bir daha', attachments: [{ media_id: c }] });
+  assert.equal(over.status, 402);
+  assert.equal(over.body.code, 'FREE_LIMIT_REACHED');
+  assert.equal(await usage('photo', 'message'), 1); // reddedilen istek mesaj hakkı da yemez
+  assert.equal(await countMsgs(chatId), 2);
+  await t.deps.db.run("INSERT INTO entitlements (user_id, entitlement, product_id, store, expires_at) VALUES (?, 'premium', 'x', 'APP_STORE', ?)", [uid, new Date(Date.now() + 90 * 86_400_000)]);
+  assert.equal((await send('photo', chatId, { content: 'Pro', attachments: [{ media_id: c }] })).status, 201);
+  assert.equal(await usage('photo', 'photo'), 2);
+});
+
+test('sesli sohbet yalnız Pro: ücretsize kind=voice sohbet açılamaz, var olan sesli sohbete mesaj 403', async () => {
+  useAi([{ json: OK_REPLY() }, { json: OK_REPLY() }]);
+  const r = await t.request('POST', '/chats', { ...tok('voice'), body: { model_id: MODEL, kind: 'voice' } });
+  assert.equal(r.status, 403);
+  assert.equal(r.body.code, 'PREMIUM_REQUIRED');
+  const uid = await userId('voice');
+  await t.deps.db.run("INSERT INTO entitlements (user_id, entitlement, product_id, store, expires_at) VALUES (?, 'premium', 'x', 'APP_STORE', ?)", [uid, new Date(Date.now() + 90 * 86_400_000)]);
+  const chatId = await newChat('voice', { model_id: MODEL, kind: 'voice' });
+  assert.equal((await send('voice', chatId, { content: 'merhaba' })).status, 201);
+  await t.deps.db.run('DELETE FROM entitlements WHERE user_id = ?', [uid]); // Pro bitti
+  const after = await send('voice', chatId, { content: 'hâlâ?' });
+  assert.equal(after.status, 403);
+  assert.equal(after.body.code, 'PREMIUM_REQUIRED');
 });
 
 test('Pro: ücret 0, günlük 300 sınırı → 429 DAILY_LIMIT', async () => {
@@ -303,7 +345,7 @@ test('sayfalama: son 50 mesaj artan sırada, imleç geriye; sayfalar birleşince
   assert.equal(p2.next_cursor, null);
 });
 
-test('yeniden üret: aynı id, created_at korunur, içerik / model değişir, feedback sıfırlanır; hata → iade', async () => {
+test('yeniden üret: aynı id, created_at korunur, içerik / model değişir, feedback sıfırlanır; mesaj hakkı düşer, hata → yalnız o hak iade', async () => {
   const calls = useAi([{ json: OK_REPLY('İlk') }, { json: OK_REPLY('Yeni cevap') }, { status: 500, json: {} }, { status: 500, json: {} }]);
   const chatId = await newChat('regen');
   const first = (await send('regen', chatId, { content: 'soru' })).body.data;
@@ -318,13 +360,14 @@ test('yeniden üret: aynı id, created_at korunur, içerik / model değişir, fe
   assert.equal(r.body.data.model_id, 'kimi-k3');
   assert.equal(r.body.data.feedback, 'none');
   assert.equal(r.body.data.created_at, first.created_at);
-  assert.equal(await balance('regen'), before - 1);
+  assert.equal(await balance('regen'), before);
+  assert.equal(await usage('regen', 'message'), 2);
   assert.deepEqual(calls[1].body.messages.slice(1).map((m) => m.role), ['user']); // yalnızca o mesajdan öncesi
   assert.equal((await chatRow(chatId)).last_message_preview, 'Yeni cevap');
   assert.equal(await countMsgs(chatId), 2);
   const bad = await t.request('POST', `/chats/${chatId}/messages/${first.id}/regenerate`, tok('regen'));
   assert.equal(bad.status, 502);
-  assert.equal(await balance('regen'), before - 1);
+  assert.equal(await usage('regen', 'message'), 2); // önceki mesaj ve yeniden üretimin hakları geri verilmez
   assert.equal((await t.request('GET', `/chats/${chatId}/messages`, tok('regen'))).body.data.items[1].content, 'Yeni cevap');
 });
 
@@ -351,7 +394,8 @@ test('dönüştür: yeni assistant mesajı (201), reply_to_id kaynak, sayaç +1;
   assert.equal(r.body.data.content, 'Kısa');
   assert.equal(r.body.data.role, 'assistant');
   assert.equal((await t.deps.db.one('SELECT reply_to_id FROM chat_messages WHERE id = ?', [r.body.data.id])).reply_to_id, src.id);
-  assert.equal(await balance('tr'), before - 1);
+  assert.equal(await balance('tr'), before);
+  assert.equal(await usage('tr', 'message'), 2);
   assert.equal((await chatRow(chatId)).message_count, 3);
   assert.equal(calls[1].body.messages.at(-1).content, 'Kaynak');
   const tone = await t.request('POST', url, { ...tok('tr'), body: { action: 'changeTone', tone: 'friendly' } });

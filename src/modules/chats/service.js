@@ -1,7 +1,7 @@
 'use strict';
 
 const { randomBytes } = require('node:crypto');
-const { notFound, unprocessable } = require('../../core/errors');
+const { forbidden, notFound, unprocessable } = require('../../core/errors');
 const { createChatsRepository } = require('./repository');
 
 /** Yeni sohbetin başlangıç başlığı (kullanıcının dilinde); ilk mesajla mesaj modülü başlığı günceller */
@@ -78,6 +78,7 @@ function createService(deps) {
       await checkModel(user, input.model_id);
       const kind = input.kind ?? (input.assistant_id ? 'assistant' : 'standard');
       if (kind === 'assistant' && !input.assistant_id) throw unprocessable('Asistan sohbeti için assistant_id gerekli');
+      if (kind === 'voice' && !(await deps.entitlements.isActive(user.id))) throw forbidden('Sesli sohbet Pro üyelere açık', 'PREMIUM_REQUIRED');
       if (input.assistant_id && !(await repo.assistantUsable(user.id, input.assistant_id))) throw notFound('Asistan bulunamadı');
       const id = await deps.db.tx(async (conn) => {
         if (input.project_id) {

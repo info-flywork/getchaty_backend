@@ -35,9 +35,9 @@ function createMissionsRepository(db) {
       return Number(r?.n ?? 0);
     },
 
-    /** @param {string} userId @param {{ templateId: string, goal: string, fileId: string | null, steps: any[], tokenCost: number }} d */
+    /** @param {string} userId @param {{ id?: string, templateId: string, goal: string, fileId: string | null, steps: any[], tokenCost: number }} d */
     async create(userId, d) {
-      const id = randomUUID();
+      const id = d.id ?? randomUUID();
       await db.run(
         `INSERT INTO mission_runs (id, user_id, template_id, goal, file_id, status, steps, report, token_cost)
          VALUES (?, ?, ?, ?, ?, 'running', ?, '[]', ?)`,

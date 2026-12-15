@@ -21,6 +21,11 @@ const encodeCursor = (row) => Buffer.from(`${new Date(row.created_at).toISOStrin
  */
 function createMessagesRepository(db) {
   return {
+    /** Sohbet görseli başlatılamadı: ek kalkar, içerik sebep olur @param {string} userId @param {string} id @param {string} reason */
+    async setImageFailed(userId, id, reason) {
+      await db.query('UPDATE chat_messages SET attachments = NULL, content = ? WHERE id = ? AND user_id = ?', [reason, id, userId]);
+    },
+
     /**
      * Sohbetin sayfası: en yeni önce çekilir (imleç geriye), dönüş created_at ASC. İmleç sıralamayla aynı iki sütun.
      * @param {string} chatId @param {{ cursor?: string, limit: number }} page

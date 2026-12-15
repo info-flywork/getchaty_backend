@@ -1,7 +1,7 @@
 'use strict';
 
 const { defineModule } = require('../../core/route');
-const { GetContentFaqResponse, ListContentAppsResponse, ListContentReleaseNotesResponse, ListVoicesResponse, CreateFeedbackBody } = require('./schemas');
+const { GetContentFaqResponse, ListContentAppsResponse, ListContentReleaseNotesResponse, ListVoicesResponse, CreateFeedbackBody, CreateSpeechBody, CreateSpeechResponse } = require('./schemas');
 
 // Yollar Flutter'ın çağırdığıyla BİREBİR (sözleşme). Handler yalnızca servisi çağırır.
 module.exports = defineModule('content', '', [
@@ -41,6 +41,16 @@ module.exports = defineModule('content', '', [
     auth: 'required',
     response: ListVoicesResponse,
     handler: ({ user, params, query, body, deps }) => deps.content.listVoices(user, { ...params, ...query, ...body }),
+  },
+  {
+    method: 'post',
+    path: '/voices/speech',
+    summary: 'Metni seçili sesle MP3 yapar (ElevenLabs) { url } — Pro; anahtar yoksa 503 TTS_UNAVAILABLE',
+    auth: 'required',
+    rateLimit: { windowMs: 60000, max: 30 },
+    request: { body: CreateSpeechBody },
+    response: CreateSpeechResponse,
+    handler: ({ user, body, deps }) => deps.content.createSpeech(user, body),
   },
   {
     method: 'post',

@@ -2,7 +2,7 @@
 
 const { z } = require('zod');
 
-// GET /models — mock: assets/mock/models.json (requires_premium / upstream_model / is_active iç alan, cevapta yok)
+// GET /models — mock: assets/mock/models.json (upstream_model / is_active iç alan, cevapta yok)
 const ModelItem = z.object({
   id: z.string(),
   name: z.string(),
@@ -14,6 +14,7 @@ const ModelItem = z.object({
   is_featured: z.boolean(),
   featured_order: z.number().int(),
   is_quick_pick: z.boolean(),
+  requires_premium: z.boolean(),
   icon_url: z.string().nullable(),
 });
 

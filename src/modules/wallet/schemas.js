@@ -16,6 +16,9 @@ const Purchase = z.object({
 const BillingOverview = z.object({
   plan: z.enum(['free', 'pro']),
   token_balance: z.number().int(),
+  /** Ücretsiz kullanıcının bugün kalan mesaj hakkı (UTC gün); Pro'da null */
+  messages_left: z.number().int().nullable(),
+  messages_limit: z.number().int().nullable(),
   store: z.string(),
   renews_at: z.string().nullable(),
   trial_ends_at: z.string().nullable(),

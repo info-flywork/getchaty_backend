@@ -275,26 +275,30 @@ function createService(deps) {
 
   /**
    * Token hemen harcanır (402) → kuyruğa yazılır → StudioJob.
-   * @param {any} user @param {string} kind @param {{ cost: number, reason: string, etaS: number, tool: string, prompt: string, input: Record<string, any> }} job
+   * @param {any} user @param {string} kind @param {{ cost: number, quota: string | null, reason: string, etaS: number, tool: string, prompt: string, input: Record<string, any> }} job
    */
   async function launch(user, kind, job) {
     const nonce = randomUUID();
-    await deps.wallet.spend(user, job.cost, { reason: job.reason, refId: nonce });
+    // ücretsiz kullanıcı token harcamaz, job.quota hakkından düşer (null → yalnız Pro); Pro token öder
+    const free = await deps.wallet.useFree(user, job.quota, { refId: nonce });
+    const cost = free ? 0 : job.cost;
+    await deps.wallet.spend(user, cost, { reason: job.reason, refId: nonce });
     let queued;
     try {
-      queued = await deps.tasks.enqueue(user, kind, { ...job.input, nonce, cost: job.cost }, { etaS: job.etaS });
+      queued = await deps.tasks.enqueue(user, kind, { ...job.input, nonce, cost }, { etaS: job.etaS });
     } catch (err) {
-      await deps.wallet.refund(user, job.cost, { reason: 'studio_refund', refId: nonce });
+      await deps.wallet.refund(user, cost, { reason: 'studio_refund', refId: nonce });
       throw err;
     }
-    return { task_id: queued.task_id, status: queued.status, eta_s: queued.eta_s, tool: job.tool, token_cost: job.cost, prompt: job.prompt };
+    return { task_id: queued.task_id, status: queued.status, eta_s: queued.eta_s, tool: job.tool, token_cost: cost, prompt: job.prompt };
   }
 
   /** İade tek sefer (stüdyo iptal ucuyla aynı bayrak) @param {{ id: string }} user @param {string} taskId @param {any} input */
   async function refundOnce(user, taskId, input) {
     if (!(await repo.claimRefund(taskId))) return;
     const cost = Number(input?.cost ?? 0);
-    if (cost > 0) await deps.wallet.refund(user, cost, { reason: 'studio_refund', refId: taskId });
+    // token (Pro) ya da ücretsiz hak (launch'taki nonce ile yazıldı) geri verilir
+    await deps.wallet.refund(user, cost, { reason: 'studio_refund', refId: taskId, quotaRef: input?.nonce });
   }
 
   /**
@@ -508,7 +512,7 @@ function createService(deps) {
         if (!text.trim()) throw new AppError(422, 'FILE_UNREADABLE', 'Dosyanın içeriği okunamadı');
       }
       return launch(user, 'studio.file_analysis', {
-        cost: FILE_ANALYSIS_COST, reason: 'studio_file_analysis', etaS: 25, tool: 'file_analysis', prompt: input.question,
+        cost: FILE_ANALYSIS_COST, quota: 'file_analysis', reason: 'studio_file_analysis', etaS: 25, tool: 'file_analysis', prompt: input.question,
         input: { media_id: item.id, question: input.question },
       });
     },
@@ -524,7 +528,7 @@ function createService(deps) {
       const pages = Math.max(1, row.page_count ?? Math.ceil(text.length / CHARS_PER_PAGE));
       if (text.length > MAX_CHARS || pages > MAX_PAGES) throw new AppError(413, 'FILE_TOO_LONG', 'Dosya çeviri için çok uzun');
       return launch(user, 'studio.file_translation', {
-        cost: FILE_TRANSLATION_COST * Math.ceil(pages / PAGES_PER_STEP), reason: 'studio_file_translation', etaS: 40,
+        cost: FILE_TRANSLATION_COST * Math.ceil(pages / PAGES_PER_STEP), quota: 'file_translation', reason: 'studio_file_translation', etaS: 40,
         tool: 'file_translation', prompt: row.name,
         input: { media_id: row.id, source: input.source, target: input.target, tone: input.tone, locale: localeOf(user) },
       });
@@ -541,7 +545,7 @@ function createService(deps) {
       requireAi();
       const info = await previewOf(id);
       return launch(user, 'studio.youtube', {
-        cost: YOUTUBE_COST, reason: 'studio_youtube', etaS: 20, tool: 'youtube_summary', prompt: info.title,
+        cost: YOUTUBE_COST, quota: 'youtube', reason: 'studio_youtube', etaS: 20, tool: 'youtube_summary', prompt: info.title,
         input: { id, type: input.type, language: input.language, locale: localeOf(user), title: info.title },
       });
     },
@@ -552,6 +556,7 @@ function createService(deps) {
       const { title, text } = await readPage(href);
       const pageId = randomUUID();
       const chatId = await deps.db.tx(async (/** @type {any} */ conn) => {
+        await deps.wallet.useFree(user, 'web_page', { refId: pageId }, conn); // ücretsizde tek deneme
         const chat = await deps.chats.createForTool(user, { kind: 'web', title, modelId: CHAT_MODEL, sourceUrl: href }, conn);
         await repo.insertPage({
           id: pageId, userId: user.id, chatId: chat.id, url: href, title,

@@ -81,3 +81,18 @@ test('bekleme süresi varsa yeniden giriş silmeyi iptal eder', async () => {
     await t2.close();
   }
 });
+
+test('misafire Google bağlanınca ad, fotoğraf ve giriş yöntemi güncellenir; dolu ad ezilmez', async () => {
+  const uid = `guest_${Date.now()}`;
+  await t.deps.users.syncFromToken({ uid, exp: 0, firebase: { sign_in_provider: 'anonymous' } });
+  const { user } = await t.deps.users.syncFromToken({
+    uid, exp: 0, email: 'linked@example.com', email_verified: true, name: 'Ayşe Yılmaz', picture: 'https://example.com/p.jpg',
+    firebase: { sign_in_provider: 'google.com' },
+  });
+  assert.equal(user.display_name, 'Ayşe Yılmaz');
+  assert.equal(user.photo_url, 'https://example.com/p.jpg');
+  assert.equal(user.auth_provider, 'google');
+  assert.equal(user.email, 'linked@example.com');
+  const again = await t.deps.users.syncFromToken({ uid, exp: 0, name: 'Başka Ad', firebase: { sign_in_provider: 'google.com' } });
+  assert.equal(again.user.display_name, 'Ayşe Yılmaz');
+});

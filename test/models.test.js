@@ -70,8 +70,12 @@ test('GET /models sözleşmeye uyar (mock alanları)', async () => {
 test('GET /models: iç alanlar cevapta yok, mock kimlikleri korunur', async () => {
   const r = await t.request('GET', '/models', { token: 'test:a' });
   for (const m of r.body.data.items) {
-    assert.ok(!('requires_premium' in m) && !('upstream_model' in m) && !('is_active' in m));
+    assert.ok(!('upstream_model' in m) && !('is_active' in m));
+    assert.equal(typeof m.requires_premium, 'boolean');
   }
+  const byId = Object.fromEntries(r.body.data.items.map((m) => [m.id, m]));
+  assert.equal(byId['gpt-6-astra'].requires_premium, true);
+  assert.equal(byId['gpt-5-6'].requires_premium, false);
   const ids = r.body.data.items.map((m) => m.id);
   for (const m of fixture('models.json').items) assert.ok(ids.includes(m.id), m.id);
   assert.ok(ids.includes('gpt-5-6') && ids.includes('claude-sonnet-5') && ids.includes('gemini-3-pro'));

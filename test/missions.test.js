@@ -63,6 +63,8 @@ async function user(uid, { pro = false } = {}) {
 }
 
 const balance = (u) => t.deps.wallet.balance({ id: u.id });
+/** Ücretsiz görev denemesi kullanıldı mı (0 / 1) */
+const trials = async (u) => Number((await t.deps.db.one("SELECT COUNT(*) AS n FROM free_usage WHERE user_id = ? AND kind = 'mission'", [u.id])).n);
 const start = (uid, body) => t.request('POST', '/missions', { token: `test:${uid}`, body: { template_id: 'mt_1', goal: 'Evcil hayvan maması pazarı', ...body } });
 
 /** Görev bitene (running dışı) kadar sorgular */
@@ -117,7 +119,7 @@ test('POST /missions doğrulama: kısa hedef, fazla alan, kötü media_id → 42
   assert.equal((await start('v', { template_id: 'mt_yok' })).status, 404);
 });
 
-test('POST /missions → 201 MissionRun; görev adım adım tamamlanır; ücretsiz kullanıcıdan 5 token düşer', async () => {
+test('POST /missions → 201 MissionRun; görev adım adım tamamlanır; ücretsiz kullanıcı token değil tek deneme hakkı kullanır', async () => {
   const u = await user('flow');
   const before = await balance(u);
   const r = await start('flow');
@@ -128,7 +130,8 @@ test('POST /missions → 201 MissionRun; görev adım adım tamamlanır; ücrets
   assert.equal(run.title, 'Pazar araştırması');
   assert.deepEqual(run.steps.map((s) => s.id), ['scope', 'competitors', 'pricing', 'report']);
   assert.ok(run.task_id);
-  assert.equal(await balance(u), before - 5);
+  assert.equal(await balance(u), before);
+  assert.equal(await trials(u), 1);
 
   const done = await settled('flow', run.id);
   assert.equal(done.status, 'completed');
@@ -172,7 +175,7 @@ test('requires_file: dosyasız → 422 FILE_REQUIRED; başkasının dosyası →
   assert.equal(none.body.code, 'FILE_REQUIRED');
   const foreign = await addFile(other.id, 'gizli');
   assert.equal((await t.request('POST', '/missions', { token: 'test:cv', body: { ...body, media_id: foreign } })).status, 404);
-  assert.equal(await balance(me), 10); // reddedilen istek ücret almaz
+  assert.equal(await trials(me), 0); // reddedilen istek deneme hakkı yemez
   const mine = await addFile(me.id, 'Ahmet CV metni');
   const r = await t.request('POST', '/missions', { token: 'test:cv', body: { ...body, media_id: mine } });
   assert.equal(r.status, 201);
@@ -180,14 +183,13 @@ test('requires_file: dosyasız → 422 FILE_REQUIRED; başkasının dosyası →
   assert.ok(ai.calls.some((c) => c.messages[1].content.includes('Ahmet CV metni')));
 });
 
-test('ücret: bakiye yetmezse 402 INSUFFICIENT_TOKENS (görev oluşmaz); Pro ücretsiz', async () => {
+test('ücretsiz: ikinci görev 403 PREMIUM_REQUIRED (görev oluşmaz); Pro sınırsız ve ücretsiz', async () => {
   const u = await user('poor');
-  for (let i = 0; i < 2; i += 1) await settled('poor', (await start('poor')).body.data.id);
-  assert.equal(await balance(u), 0);
+  await settled('poor', (await start('poor')).body.data.id);
   const r = await start('poor');
-  assert.equal(r.status, 402);
-  assert.equal(r.body.code, 'INSUFFICIENT_TOKENS');
-  assert.equal((await t.deps.db.one('SELECT COUNT(*) AS n FROM mission_runs WHERE user_id = ?', [u.id])).n, 2);
+  assert.equal(r.status, 403);
+  assert.equal(r.body.code, 'PREMIUM_REQUIRED');
+  assert.equal((await t.deps.db.one('SELECT COUNT(*) AS n FROM mission_runs WHERE user_id = ?', [u.id])).n, 1);
 
   const pro = await user('pro', { pro: true });
   const before = await balance(pro);
@@ -224,32 +226,33 @@ test('en fazla 2 çalışan görev → 409 LIMIT_REACHED; durdurunca yenisi baş
   assert.equal((await t.request('POST', `/missions/${b.id}/stop`, { token: 'test:lim' })).status, 200);
 });
 
-test('durdur: hiçbir adım bitmediyse ücret iade edilir', async () => {
+test('durdur: hiçbir adım bitmediyse deneme hakkı geri verilir', async () => {
   const u = await user('refund');
   ai.gate = new Promise((ok) => { ai.release = ok; });
   const run = (await start('refund')).body.data;
-  assert.equal(await balance(u), 5);
+  assert.equal(await trials(u), 1);
   await t.request('POST', `/missions/${run.id}/stop`, { token: 'test:refund' });
-  assert.equal(await balance(u), 10);
+  assert.equal(await trials(u), 0);
   ai.gate = null;
   ai.release();
   await new Promise((ok) => setTimeout(ok, 200));
-  assert.equal(await balance(u), 10); // çift iade yok
+  assert.equal(await trials(u), 0);
+  assert.equal((await start('refund')).status, 201); // hak geri geldi
 });
 
-test('hata: yapay zekâ servisi düşerse görev failed + ücret iade; bozuk rapor JSON → failed', async () => {
+test('hata: yapay zekâ servisi düşerse görev failed + deneme hakkı iade; bozuk rapor JSON → failed', async () => {
   const u = await user('fail');
   ai.mode = 'down';
   const a = (await start('fail')).body.data;
   const done = await settled('fail', a.id);
   assert.equal(done.status, 'failed');
-  assert.equal(await balance(u), 10);
+  assert.equal(await trials(u), 0);
   assert.equal((await t.deps.db.one('SELECT status FROM tasks WHERE id = ?', [a.task_id])).status, 'failed');
 
   ai.mode = 'badjson';
   const b = (await start('fail')).body.data;
   assert.equal((await settled('fail', b.id)).status, 'failed');
-  assert.equal(await balance(u), 10);
+  assert.equal(await trials(u), 0);
   ai.mode = 'ok';
 });
 

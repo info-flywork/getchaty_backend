@@ -43,6 +43,15 @@ const ListVoicesResponse = z.object({
   next_cursor: z.string().nullable(),
 });
 
+// POST /voices/speech — seçili sesle okunuş (Pro). Uzun cevaplar kısaltılarak gelir.
+const CreateSpeechBody = z
+  .object({
+    voice_id: z.string().regex(/^[a-z0-9_]{2,24}$/),
+    text: z.string().trim().min(1).max(2500),
+  })
+  .strict();
+const CreateSpeechResponse = z.object({ url: z.string() });
+
 // kind: destek (bug / idea / other) ya da değerlendirme (rating_1 … rating_5); rating_* dışında metin ≥ 3 karakter
 const CreateFeedbackBody = z
   .object({
@@ -53,4 +62,4 @@ const CreateFeedbackBody = z
   .strict()
   .refine((b) => b.kind.startsWith('rating_') || b.text.length >= 3, { message: 'Metin en az 3 karakter olmalı', path: ['text'] });
 
-module.exports = { GetContentFaqResponse, ListContentAppsResponse, ListContentReleaseNotesResponse, ListVoicesResponse, CreateFeedbackBody };
+module.exports = { GetContentFaqResponse, ListContentAppsResponse, ListContentReleaseNotesResponse, ListVoicesResponse, CreateFeedbackBody, CreateSpeechBody, CreateSpeechResponse };

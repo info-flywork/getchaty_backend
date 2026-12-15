@@ -1,5 +1,6 @@
 'use strict';
 
+const { randomUUID } = require('node:crypto');
 const { AppError, notFound, conflict, unprocessable } = require('../../core/errors');
 const { createCompareRepository } = require('./repository');
 
@@ -62,9 +63,9 @@ function createService(deps) {
     }
   }
 
-  /** İade (hata asıl akışı bozmaz) @param {any} user @param {number} cost @param {string} refId */
-  async function refundQuietly(user, cost, refId) {
-    await deps.wallet.refund(user, cost, { reason: 'compare_failed', refId }).catch((/** @type {any} */ e) =>
+  /** İade (hata asıl akışı bozmaz) @param {any} user @param {number} cost @param {string} refId @param {string | null} [quotaRef] ücretsiz hak (null → geri verilmez) */
+  async function refundQuietly(user, cost, refId, quotaRef = refId) {
+    await deps.wallet.refund(user, cost, { reason: 'compare_failed', refId, quotaRef }).catch((/** @type {any} */ e) =>
       deps.logger.warn('compare_refund_failed', { err: String(e) }));
   }
 
@@ -79,6 +80,8 @@ function createService(deps) {
       // hiçbiri çalışmadan hepsi ödenir (yetmezse 402 ve hiçbir ücret düşmez)
       const refId = `cmp:${Date.now()}`;
       const costs = await deps.db.tx(async (conn) => {
+        // ücretsiz kullanıcı: tek karşılaştırma denemesi (token yok); Pro: model başına chargeText
+        if (await deps.wallet.useFree(user, 'compare', { refId }, conn)) return models.map(() => 0);
         const list = [];
         for (const m of models) list.push(await deps.wallet.chargeText(user, m, { reason: 'compare', refId }, conn));
         return list;
@@ -86,11 +89,13 @@ function createService(deps) {
 
       const results = await Promise.all(models.map((m) => ask(m, input.question)));
       let failed = 0;
+      const allFailed = results.every((r) => r.error);
       for (const [i, r] of results.entries()) {
         if (r.error) {
           failed += 1;
           deps.logger.warn('compare_model_failed', { model: models[i].id, err: String(r.error) });
-          await refundQuietly(user, costs[i], refId);
+          // ücretsiz deneme hakkı yalnızca hiçbir model yanıt veremediyse geri verilir
+          await refundQuietly(user, costs[i], refId, allFailed ? refId : null);
         }
       }
       if (failed === models.length) {
@@ -121,10 +126,11 @@ function createService(deps) {
       if ((await repo.answers(cmp.id)).length >= MAX_MODELS) throw conflict('En fazla 4 model karşılaştırılabilir', 'LIMIT_REACHED');
       const model = await usableModel(user, input.model_id);
 
-      const cost = await deps.wallet.chargeText(user, model, { reason: 'compare_add', refId: cmp.id });
+      const quotaRef = randomUUID(); // aynı karşılaştırmaya birden çok ekleme: hak kaydı her eklemede ayrı
+      const cost = await deps.wallet.chargeText(user, model, { reason: 'compare_add', refId: cmp.id, quotaRef });
       const r = await ask(model, cmp.question);
       if (r.error) {
-        await refundQuietly(user, cost, cmp.id);
+        await refundQuietly(user, cost, cmp.id, quotaRef);
         const e = /** @type {any} */ (r.error);
         throw e instanceof AppError && e.status === 503 ? e : new AppError(502, 'AI_UPSTREAM_ERROR', 'Model yanıt veremedi');
       }
