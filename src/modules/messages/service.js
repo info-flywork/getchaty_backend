@@ -244,7 +244,7 @@ function createService(deps) {
       const history = await repo.recent(chat.id, CONTEXT_MESSAGES);
       // modele giden son mesaj: metin + belge metinleri + ses çözümü (saklanan içerik yalnızca kullanıcının yazdığı)
       const extra = [...att.docs.map((d) => `--- ${d.name} ---\n${d.text}`), ...att.speech.map((s) => `[Audio transcript]\n${s}`)];
-      const prompt = [input.content, ...extra].join('\n\n');
+      const prompt = [input.content, ...extra].filter(Boolean).join('\n\n');
 
       const replyId = randomUUID();
       // ücretsizde: mesaj hakkı + eklenen her fotoğraf için fotoğraf hakkı (sesli mesaj da bir mesaj sayılır)

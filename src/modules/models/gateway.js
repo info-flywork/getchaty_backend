@@ -8,8 +8,9 @@ const { safeFetch } = require('../../core/safe_fetch');
 const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
 /** Görsel üretim / dönüştürme modeli (OpenRouter) */
 const STUDIO_IMAGE_MODEL = 'google/gemini-2.5-flash-image';
-/** Ses eki çözümleme: ses girdisi destekleyen model */
-const TRANSCRIBE_MODEL = 'google/gemini-2.5-flash';
+/** Ses eki çözümleme: ses girdisi destekleyen model (gemini-2.5-flash
+ * OpenRouter'dan kaldırıldı). .env TRANSCRIBE_MODEL ile değiştirilebilir. */
+const TRANSCRIBE_MODEL = 'google/gemini-3.5-flash-lite';
 const FAL_VIDEO_MODEL = 'fal-ai/kling-video/v2/master/text-to-video';
 const FAL_VIDEO_I2V_MODEL = 'fal-ai/kling-video/v2/master/image-to-video';
 const CHAT_TIMEOUT_MS = 55_000;
@@ -52,6 +53,9 @@ function createGateway(deps, { maxReplyChars }) {
         });
         if (res.ok) return await res.json();
         lastStatus = res.status;
+        // Hata ayrıntısı kayda (anahtar içermez): neden reddedildiği görülsün
+        const detail = typeof res.text === 'function' ? await res.text().catch(() => '') : '';
+        deps.logger?.warn('openrouter_error', { status: res.status, model: payload.model, detail: detail.slice(0, 500) });
         if (res.status !== 429 && res.status < 500) break;
       } catch {
         lastStatus = 0; // ağ hatası / zaman aşımı
@@ -177,7 +181,7 @@ function createGateway(deps, { maxReplyChars }) {
     async transcribe(buffer, mime) {
       const format = /wav/.test(mime) ? 'wav' : /mp4|m4a|aac/.test(mime) ? 'm4a' : 'mp3';
       const msg = parseReply(await openrouter({
-        model: TRANSCRIBE_MODEL,
+        model: extra('TRANSCRIBE_MODEL') || TRANSCRIBE_MODEL,
         messages: [{ role: 'user', content: [
           { type: 'text', text: 'Transcribe this audio verbatim. Output only the spoken text, in its original language.' },
           { type: 'input_audio', input_audio: { data: buffer.toString('base64'), format } },

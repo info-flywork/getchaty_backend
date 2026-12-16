@@ -189,12 +189,12 @@ test('bump: sayaç artar, alt sınır 0, profilde görünür', async () => {
   await assert.rejects(() => t.deps.profile.bump(u.id, 'id; DROP TABLE users', 1));
 });
 
-test('DELETE /me: hesap kapanır, data null', async () => {
+test('DELETE /me: hesap hemen kalıcı silinir, data null', async () => {
+  await t.request('GET', '/me', { token: tok('gone') });
   const r = await t.request('DELETE', '/me', { token: tok('gone') });
   assert.equal(r.status, 200);
   assert.equal(r.body.data, null);
-  const u = await t.deps.db.one('SELECT deleted_at FROM users WHERE firebase_uid = ?', ['gone']);
-  assert.ok(u.deleted_at);
+  assert.equal(await t.deps.db.one('SELECT id FROM users WHERE firebase_uid = ?', ['gone']), null);
 });
 
 test('performans: GET /me kalabalık tabloda', async () => {

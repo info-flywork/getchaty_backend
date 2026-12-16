@@ -45,25 +45,46 @@ test('PATCH /me doğrular ve günceller', async () => {
   assert.equal(ok.body.data.user.locale, 'en');
 });
 
-test('hesap silme: hemen kapanır, worker kalıcı siler (Firebase + RevenueCat + OneSignal + DB)', async () => {
+test('hesap silme (bekleme süresi yok): hemen kalıcı silinir (Firebase + RevenueCat + OneSignal + DB)', async () => {
   const me = await t.request('GET', '/account', { token: 'test:del1' });
   const id = me.body.data.user.id;
   await t.deps.db.run("INSERT INTO entitlements (user_id, entitlement) VALUES (?, 'premium')", [id]);
-  const del = await t.request('DELETE', '/account', { token: 'test:del1' });
-  assert.equal(del.status, 200);
-  const after = await t.request('GET', '/account', { token: 'test:del1' });
-  assert.equal(after.status, 401);
-  assert.equal(after.body.code, 'ACCOUNT_DELETED');
-
   t.deps.revenueCat.enabled = true;
-  const ran = await tick(t.deps);
+  const del = await t.request('DELETE', '/account', { token: 'test:del1' });
   t.deps.revenueCat.enabled = false;
-  assert.ok(ran.includes('account-purge'));
+  assert.equal(del.status, 200);
   assert.deepEqual(t.calls.firebaseDeleted, ['del1']);
   assert.deepEqual(t.calls.rcDeleted, [id]);
   assert.deepEqual(t.calls.osDeleted, [id]);
   assert.equal(await t.deps.db.one('SELECT id FROM users WHERE id = ?', [id]), null);
   assert.equal((await t.deps.db.query('SELECT * FROM entitlements WHERE user_id = ?', [id])).length, 0, 'cascade');
+});
+
+test('silinen hesabın sahibi aynı hesapla hemen yeniden girince yeni, boş hesap açılır', async () => {
+  const first = (await t.request('POST', '/auth/sync', { token: 'test:again1' })).body.data.user.id;
+  await t.request('DELETE', '/account', { token: 'test:again1' });
+  const back = await t.request('POST', '/auth/sync', { token: 'test:again1' });
+  assert.equal(back.status, 200);
+  assert.equal(back.body.data.created, true);
+  assert.notEqual(back.body.data.user.id, first);
+});
+
+test('dış servis hatasında hesap kapalı kalır, worker sonra kalıcı siler', async () => {
+  const me = await t.request('GET', '/account', { token: 'test:del2' });
+  const id = me.body.data.user.id;
+  const realDelete = t.deps.firebaseUsers.delete;
+  t.deps.firebaseUsers.delete = async () => { throw new Error('firebase kapalı'); };
+  try {
+    assert.equal((await t.request('DELETE', '/account', { token: 'test:del2' })).status, 200);
+  } finally {
+    t.deps.firebaseUsers.delete = realDelete;
+  }
+  const after = await t.request('GET', '/account', { token: 'test:del2' });
+  assert.equal(after.status, 401);
+  assert.equal(after.body.code, 'ACCOUNT_DELETED');
+  const ran = await tick(t.deps);
+  assert.ok(ran.includes('account-purge'));
+  assert.equal(await t.deps.db.one('SELECT id FROM users WHERE id = ?', [id]), null);
 });
 
 test('bekleme süresi varsa yeniden giriş silmeyi iptal eder', async () => {

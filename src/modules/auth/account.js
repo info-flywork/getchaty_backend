@@ -28,10 +28,17 @@ function createAccountService(deps) {
   const { users, logger, config } = deps;
 
   return {
-    /** @param {import('./repository').UserRow} user */
+    /**
+     * Bekleme süresi yoksa (varsayılan) hesap hemen kalıcı silinir: Firebase kullanıcısı da gittiği için
+     * aynı Google / Apple hesabıyla hemen yeniden giriş yeni hesap açar. Dış serviste hata olursa worker
+     * 10 dakika içinde tekrar dener (hesap o sırada kapalıdır).
+     * @param {import('./repository').UserRow} user
+     */
     async requestDeletion(user) {
-      const row = await users.markDeleted(user.id, config.ACCOUNT_DELETION_GRACE_DAYS);
-      logger.info('account_deletion_requested', { userId: user.id, graceDays: config.ACCOUNT_DELETION_GRACE_DAYS });
+      const graceDays = config.ACCOUNT_DELETION_GRACE_DAYS;
+      const row = await users.markDeleted(user.id, graceDays);
+      logger.info('account_deletion_requested', { userId: user.id, graceDays });
+      if (graceDays === 0) await purgeOne(user);
       return { purge_after: new Date(row.purge_after).toISOString() };
     },
 
@@ -44,21 +51,31 @@ function createAccountService(deps) {
       const due = await users.duePurges(limit);
       let purged = 0;
       for (const user of due) {
-        try {
-          await deps.firebaseUsers.delete(user.firebase_uid);
-          if (deps.revenueCat.enabled) await deps.revenueCat.deleteSubscriber(user.id);
-          if (deps.oneSignal.enabled) await deps.oneSignal.deleteUser(user.id);
-          for (const hook of purgeHooks) await hook(user, deps);
-          await users.hardDelete(user.id);
-          purged += 1;
-          logger.info('account_purged', { userId: user.id });
-        } catch (err) {
-          logger.error('account_purge_failed', { userId: user.id, err });
-        }
+        if (await purgeOne(user)) purged += 1;
       }
       return { purged, failed: due.length - purged };
     },
   };
+
+  /**
+   * Tek hesabı kalıcı siler; hata olursa satır kalır (worker tekrar dener).
+   * @param {import('./repository').UserRow} user
+   * @returns {Promise<boolean>}
+   */
+  async function purgeOne(user) {
+    try {
+      await deps.firebaseUsers.delete(user.firebase_uid);
+      if (deps.revenueCat.enabled) await deps.revenueCat.deleteSubscriber(user.id);
+      if (deps.oneSignal.enabled) await deps.oneSignal.deleteUser(user.id);
+      for (const hook of purgeHooks) await hook(user, deps);
+      await users.hardDelete(user.id);
+      logger.info('account_purged', { userId: user.id });
+      return true;
+    } catch (err) {
+      logger.error('account_purge_failed', { userId: user.id, err });
+      return false;
+    }
+  }
 }
 
 module.exports = { createAccountService, onUserPurge };

@@ -59,14 +59,16 @@ const CreateChatsMessagesParams = z.object({ id: z.string().min(1).max(64) });
 
 const CreateChatsMessagesBody = z
   .object({
-    content: z.string().trim().min(1).max(8000),
+    // Sesli mesaj / yalnız ek: metin boş olabilir (aşağıda en az biri şart)
+    content: z.string().trim().max(8000).default(''),
     // Flutter FileItem gönderir; yalnızca media_id okunur (kalanı sunucudan çözülür)
     attachments: z.array(z.object({ media_id: z.string().min(1).max(64) })).max(5).default([]),
     web_search: z.boolean().default(false),
     tools: z.record(z.string().max(40), z.union([z.boolean(), z.string().max(200), z.number()]))
       .refine((o) => Object.keys(o).length <= 10, 'En fazla 10 anahtar').default({}),
   })
-  .strict();
+  .strict()
+  .refine((b) => b.content.length > 0 || b.attachments.length > 0, { message: 'Mesaj boş olamaz', path: ['content'] });
 
 // POST /chats/:id/messages — mock: assets/mock/chat_reply.json
 const CreateChatsMessagesResponse = ChatMessage;

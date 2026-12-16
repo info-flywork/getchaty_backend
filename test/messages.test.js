@@ -529,3 +529,10 @@ test('performans: mesaj listesi (2000+ satır, başka kullanıcıların da)', as
   assert.ok(p.maxQueries <= 5, `${p.maxQueries} sorgu`);
   assert.ok(p.bytes <= 60_000, `${p.bytes} bayt`);
 });
+
+test('mesaj gövdesi: yalnız ek (sesli mesaj) geçerli, tamamen boş mesaj reddedilir', () => {
+  const { CreateChatsMessagesBody } = require('../src/modules/messages/schemas');
+  assert.equal(CreateChatsMessagesBody.safeParse({ content: '', attachments: [{ media_id: 'a1' }] }).success, true);
+  assert.equal(CreateChatsMessagesBody.safeParse({ content: '   ', attachments: [] }).success, false);
+  assert.equal(CreateChatsMessagesBody.safeParse({ content: 'merhaba' }).success, true);
+});
