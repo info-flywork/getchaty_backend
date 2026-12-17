@@ -104,6 +104,16 @@ function createService(deps) {
       return { url: await speech.synthesize(input.voice_id, input.text) };
     },
 
+    /** POST /voices/transcribe — ses kaydı → metin (sesli sohbet Pro'ya açık)
+     * @param {any} user @param {{ audio_base64: string, language?: string }} input */
+    async transcribe(user, input) {
+      if (!(await deps.entitlements.isActive(user.id))) throw forbidden('Sesli sohbet Pro üyelere açık', 'PREMIUM_REQUIRED');
+      const speech = speechOf();
+      if (!speech.enabled) throw new AppError(503, 'STT_UNAVAILABLE', 'Ses servisi yapılandırılmamış');
+      const audio = Buffer.from(input.audio_base64, 'base64');
+      return { text: await speech.transcribe(audio, input.language) };
+    },
+
     /** POST /feedback — geri bildirim / değerlendirme kaydı; ekran görüntüsü kullanıcının kendi medyası olmalı.
      * @param {any} user @param {{ kind: string, text: string, screenshot_media_id?: string | null }} input */
     async createFeedback(user, input) {

@@ -179,7 +179,12 @@ function createService(deps) {
     const lang = typeof tools.response_language === 'string' && /^[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8})*$/.test(tools.response_language)
       ? tools.response_language : localeOf(user);
     parts.push(`Reply in the language "${lang}" unless the user clearly writes in another language.`);
-    parts.push(IMAGE_INSTRUCTION);
+    if (chat.kind === 'voice') {
+      // Sesli sohbet: cevap yüksek sesle okunur — kısa, doğal konuşma dili.
+      parts.push('This is a spoken voice conversation; your reply will be read aloud. Answer in 1-3 short, natural sentences like a person talking. No lists, headings, markdown, emojis, links or code. If more detail is needed, give the key point and offer to continue.');
+    } else {
+      parts.push(IMAGE_INSTRUCTION);
+    }
     if (tools.memory === true) parts.push('Use relevant details from earlier in this conversation to personalise the answer.');
     return parts.join('\n\n');
   }

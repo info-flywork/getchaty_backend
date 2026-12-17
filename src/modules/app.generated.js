@@ -10,6 +10,7 @@ const modules = [
   require('./content/routes'),
   require('./files/routes'),
   require('./home/routes'),
+  require('./inbox/routes'),
   require('./library/routes'),
   require('./messages/routes'),
   require('./missions/routes'),
@@ -31,6 +32,7 @@ function registerServices(c) {
   c.content = require('./content/service').createService(c);
   c.files = require('./files/service').createService(c);
   c.home = require('./home/service').createService(c);
+  c.inbox = require('./inbox/service').createService(c);
   c.library = require('./library/service').createService(c);
   c.messages = require('./messages/service').createService(c);
   c.missions = require('./missions/service').createService(c);

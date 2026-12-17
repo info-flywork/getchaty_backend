@@ -78,16 +78,18 @@ test('GET /content/apps sözleşmeye uyar; android mağaza adresi yoksa ios\'a d
   const r = await t.request('GET', '/content/apps', AUTH);
   assert.equal(r.status, 200);
   assertShape(r.body.data, fixture('apps.json'));
-  assert.equal(r.body.data.items.length, 4);
-  assert.equal(r.body.data.items[0].store_url, 'https://apps.apple.com/app/id000000001');
+  assert.equal(r.body.data.items.length, 10);
+  assert.equal(r.body.data.items[0].store_url, 'https://fly-work.com/mindcoach/download/');
+  await t.deps.db.run("UPDATE flywork_apps SET store_url_android = NULL WHERE id = 'mindcoach'");
+  t.deps.cache.invalidate('content');
   const a = await t.request('GET', '/content/apps', { ...AUTH, headers: { 'X-Platform': 'android' } });
-  assert.equal(a.body.data.items[0].store_url, 'https://apps.apple.com/app/id000000001');
+  assert.equal(a.body.data.items[0].store_url, 'https://fly-work.com/mindcoach/download/');
   await t.deps.db.run("UPDATE flywork_apps SET store_url_android = 'https://play.google.com/store/apps/details?id=x' WHERE id = 'lingola'");
   t.deps.cache.invalidate('content');
   const a2 = await t.request('GET', '/content/apps', { token: 'test:a', headers: { 'User-Agent': 'Dart/3 (android)' } });
   assert.equal(a2.body.data.items.find((x) => x.id === 'lingola').store_url, 'https://play.google.com/store/apps/details?id=x');
   const i2 = await t.request('GET', '/content/apps', AUTH);
-  assert.equal(i2.body.data.items.find((x) => x.id === 'lingola').store_url, 'https://apps.apple.com/app/id000000002');
+  assert.equal(i2.body.data.items.find((x) => x.id === 'lingola').store_url, 'https://fly-work.com/lingola/download/');
 });
 
 test('GET /content/release-notes sözleşmeye uyar; en yeni is_current', async () => {
@@ -203,6 +205,33 @@ test('POST /voices/speech: Pro ister, sesi üretip adres döner', async () => {
     assert.deepEqual(calls, [['orion', 'Merhaba']]);
     const bad = await s.request('POST', '/voices/speech', { ...auth, body: { voice_id: 'yok', text: 'Merhaba' } });
     assert.equal(bad.status, 404);
+  } finally {
+    await s.close();
+  }
+});
+
+test('POST /voices/transcribe: Pro ister, kaydı yazıya çevirir', async () => {
+  const calls = [];
+  const s = await setup({
+    overrides: {
+      speech: {
+        enabled: true,
+        synthesize: async () => '',
+        transcribe: async (buf, lang) => { calls.push([buf.toString(), lang]); return 'makarna tarifi'; },
+      },
+    },
+  });
+  try {
+    const auth = { token: 'test:stt' };
+    const body = { audio_base64: Buffer.from('fake-audio-bytes-123').toString('base64'), language: 'tr' };
+    const free = await s.request('POST', '/voices/transcribe', { ...auth, body });
+    assert.equal(free.status, 403);
+    const u = await s.deps.db.one("SELECT id FROM users WHERE firebase_uid = 'stt'");
+    await s.deps.db.run("INSERT INTO entitlements (user_id, entitlement) VALUES (?, 'premium')", [u.id]);
+    const ok = await s.request('POST', '/voices/transcribe', { ...auth, body });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.body.data.text, 'makarna tarifi');
+    assert.deepEqual(calls, [['fake-audio-bytes-123', 'tr']]);
   } finally {
     await s.close();
   }

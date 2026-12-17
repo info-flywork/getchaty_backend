@@ -5,6 +5,7 @@ const { createContainer } = require('./container');
 const { createApp } = require('./app');
 const { modules } = require('./modules');
 const { pendingMigrations } = require('./db/migrate');
+const { attachVoiceLive } = require('./modules/voice_live/server');
 
 /**
  * API süreci (PM2 "api"). Zamanlanmış işler ve push gönderimi burada ÇALIŞMAZ — worker.js'te.
@@ -30,6 +31,7 @@ async function main() {
     // PM2 wait_ready: true ile birlikte — yeni süreç hazır olunca eskisi kapanır (kesintisiz reload)
     if (process.send) process.send('ready');
   });
+  attachVoiceLive(server, deps); // canlı sesli sohbet (WebSocket)
   server.keepAliveTimeout = 65_000; // nginx keepalive'dan uzun (kısa olursa ara sıra 502)
   server.headersTimeout = 66_000; // keepAliveTimeout'tan uzun olmalı
 

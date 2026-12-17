@@ -55,6 +55,11 @@ const CreateStudioYoutubeSummariesBody = z
     url: z.string().trim().min(1).max(300),
     type: z.enum(/** @type {[string, ...string[]]} */ (SUMMARY_TYPES)),
     language: z.union([z.literal('app'), z.literal('video'), Lang]),
+    // Altyazıyı telefon alır (YouTube sunucu IP'lerini engelliyor); yoksa sunucu dener
+    transcript: z.string().max(120_000).optional(),
+    transcript_lang: z.string().regex(/^[A-Za-z-]{2,10}$/).optional(),
+    // Telefonun aldığı video başlığı: sunucu YouTube'a ulaşamazsa kullanılır
+    title: z.string().trim().min(1).max(200).optional(),
   })
   .strict();
 const CreateStudioYoutubeSummariesResponse = StudioJob;

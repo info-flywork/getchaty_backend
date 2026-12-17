@@ -1,7 +1,7 @@
 'use strict';
 
 const { defineModule } = require('../../core/route');
-const { GetContentFaqResponse, ListContentAppsResponse, ListContentReleaseNotesResponse, ListVoicesResponse, CreateFeedbackBody, CreateSpeechBody, CreateSpeechResponse } = require('./schemas');
+const { GetContentFaqResponse, ListContentAppsResponse, ListContentReleaseNotesResponse, ListVoicesResponse, CreateFeedbackBody, CreateSpeechBody, CreateSpeechResponse, TranscribeBody, TranscribeResponse } = require('./schemas');
 
 // Yollar Flutter'ın çağırdığıyla BİREBİR (sözleşme). Handler yalnızca servisi çağırır.
 module.exports = defineModule('content', '', [
@@ -51,6 +51,16 @@ module.exports = defineModule('content', '', [
     request: { body: CreateSpeechBody },
     response: CreateSpeechResponse,
     handler: ({ user, body, deps }) => deps.content.createSpeech(user, body),
+  },
+  {
+    method: 'post',
+    path: '/voices/transcribe',
+    summary: 'Sesli sohbet kaydını yazıya çevirir (ElevenLabs Scribe) { text } — Pro; anahtar yoksa 503 STT_UNAVAILABLE',
+    auth: 'required',
+    rateLimit: { windowMs: 60000, max: 30 },
+    request: { body: TranscribeBody },
+    response: TranscribeResponse,
+    handler: ({ user, body, deps }) => deps.content.transcribe(user, body),
   },
   {
     method: 'post',

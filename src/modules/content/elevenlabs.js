@@ -11,7 +11,7 @@ const DEFAULT_VOICES = {
   nova: '21m00Tcm4TlvDq8ikWAM', // Rachel — sıcak, kadın
   atlas: 'pNInz6obpgDQGcFmaJgB', // Adam — derin, erkek
   lyra: 'MF3mGyEYCl7XYWbV9V6O', // Elli — enerjik, kadın
-  orion: 'ErXwobaYiN019PkySvjV', // Antoni — rahat, erkek
+  orion: 'iP95p4xoKVk53GoZ742B', // Chris — doğal, rahat, daha genç erkek (Atlas'tan belirgin farklı)
   echo: 'SAz9YHcvj6GT2YYXdXww', // River — nötr
 };
 
@@ -46,7 +46,32 @@ function createSpeech({ storage, fetch: f = fetch }) {
       const body = Buffer.from(await r.arrayBuffer());
       return storage.put(`speech/${hash}.mp3`, body, 'audio/mpeg');
     },
+    /**
+     * Ses kaydını yazıya çevirir (ElevenLabs Scribe).
+     * @param {Buffer} audio @param {string} [language] 2 harf (tr, en…) — boşsa otomatik
+     */
+    async transcribe(audio, language) {
+      const key = extra('ELEVENLABS_API_KEY');
+      if (!key) throw new Error('ELEVENLABS_API_KEY tanımlı değil');
+      const form = new FormData();
+      form.append('model_id', extra('ELEVENLABS_STT_MODEL', 'scribe_v1'));
+      if (language) form.append('language_code', language);
+      form.append('tag_audio_events', 'false');
+      form.append('file', new Blob([audio], { type: 'audio/mp4' }), 'speech.m4a');
+      const r = await f('https://api.elevenlabs.io/v1/speech-to-text', {
+        method: 'POST',
+        headers: { 'xi-api-key': key },
+        body: form,
+        signal: AbortSignal.timeout(60_000),
+      });
+      if (!r.ok) {
+        const detail = (await r.text().catch(() => '')).slice(0, 300);
+        throw new Error(`ElevenLabs STT hatası (HTTP ${r.status}): ${detail}`);
+      }
+      const json = await r.json();
+      return String(json.text ?? '').trim();
+    },
   };
 }
 
-module.exports = { createSpeech, DEFAULT_VOICES };
+module.exports = { createSpeech, DEFAULT_VOICES, voiceIdOf };

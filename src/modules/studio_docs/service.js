@@ -402,6 +402,53 @@ function createService(deps) {
 
   // ---- YouTube ----
 
+  /**
+   * YouTube'un mobil uygulama (ANDROID) oynatıcı verisi: web sayfası sunucu
+   * IP'lerinde "bot" doğrulaması isteyebiliyor, mobil istemci uç noktası
+   * çoğunlukla çalışıyor. Hata olursa null.
+   * Testler deps.safeFetch verir: o zaman ağa çıkılmaz (deps.youtubeApi ile taklit edilebilir).
+   * @param {string} id
+   * @returns {Promise<any>}
+   */
+  async function androidPlayer(id) {
+    if (deps.youtubeApi) return deps.youtubeApi.player(id);
+    if (deps.safeFetch) return null;
+    try {
+      const r = await fetch('https://www.youtube.com/youtubei/v1/player?prettyPrint=false', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': 'com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip',
+        },
+        body: JSON.stringify({
+          context: { client: { clientName: 'ANDROID', clientVersion: '20.10.38', androidSdkVersion: 34, hl: 'en' } },
+          videoId: id,
+        }),
+        signal: AbortSignal.timeout(10_000),
+      });
+      return r.ok ? /** @type {any} */ (await r.json()) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Mobil istemcinin altyazı listesi (web sayfasındaki adresler boş dönebiliyor) @param {string} id */
+  async function androidCaptionTracks(id) {
+    const tracks = (await androidPlayer(id))?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
+    return Array.isArray(tracks) ? tracks.filter((t) => typeof t?.baseUrl === 'string') : [];
+  }
+
+  /** Altyazı adresinden düz metin ('' = alınamadı) @param {string} baseUrl */
+  async function captionText(baseUrl) {
+    try {
+      const url = baseUrl.replace('&fmt=srv3', '');
+      const res = await fetcher(url, { allowHosts: YT_HOSTS, maxBytes: 4 * 1024 * 1024, timeoutMs: 10_000 });
+      return res.status === 200 ? transcriptText(res.body.toString('utf8')).slice(0, TRANSCRIPT_MAX_CHARS) : '';
+    } catch {
+      return '';
+    }
+  }
+
   /** Video sayfası → oynatıcı verisi; ulaşılamazsa 502 YOUTUBE_UNAVAILABLE @param {string} id */
   async function fetchPlayer(id) {
     /** @type {any} */
@@ -418,37 +465,89 @@ function createService(deps) {
     return player;
   }
 
-  /** Önizleme verisi; herkese aynı → sunucu önbelleği @param {string} id */
-  function previewOf(id) {
-    return deps.cache.wrap(`yt:${id}`, 600, async () => {
-      const p = await fetchPlayer(id);
-      const d = p.videoDetails;
-      if (p.playabilityStatus?.status !== 'OK' || !d?.title) throw new AppError(404, 'VIDEO_NOT_FOUND', 'Video bulunamadı');
+  /** Oynatıcı verisi → önizleme; oynatılamıyorsa null @param {string} id @param {any} p */
+  function previewFromPlayer(id, p) {
+    const d = p?.videoDetails;
+    if (p?.playabilityStatus?.status !== 'OK' || !d?.title) return null;
+    return {
+      url: `https://youtube.com/watch?v=${id}`,
+      title: d.title,
+      channel: d.author ?? '',
+      duration_sec: Number.parseInt(d.lengthSeconds ?? '0', 10) || 0,
+      thumb_url: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
+    };
+  }
+
+  /**
+   * oEmbed (başlık + kanal; süre yok). 401/403/404 → video yok / gizli (false);
+   * ulaşılamazsa null. @param {string} id
+   */
+  async function oembedPreview(id) {
+    try {
+      const watch = encodeURIComponent(`https://www.youtube.com/watch?v=${id}`);
+      const res = await fetcher(`https://www.youtube.com/oembed?url=${watch}&format=json`, { allowHosts: YT_HOSTS, maxBytes: 64 * 1024, timeoutMs: 10_000 });
+      if ([401, 403, 404].includes(res.status)) return false;
+      if (res.status !== 200) return null;
+      const j = JSON.parse(res.body.toString('utf8'));
+      if (typeof j?.title !== 'string' || !j.title) return null;
       return {
         url: `https://youtube.com/watch?v=${id}`,
-        title: d.title,
-        channel: d.author ?? '',
-        duration_sec: Number.parseInt(d.lengthSeconds ?? '0', 10) || 0,
+        title: j.title,
+        channel: typeof j.author_name === 'string' ? j.author_name : '',
+        duration_sec: 0,
         thumb_url: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
       };
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Önizleme verisi; herkese aynı → sunucu önbelleği. Sıra: web sayfası →
+   * mobil istemci → oEmbed (YouTube sunucu IP'sini engellese de çoğu zaman
+   * biri çalışır). Hiçbiri yoksa 404 VIDEO_NOT_FOUND / 502 YOUTUBE_UNAVAILABLE.
+   * @param {string} id
+   */
+  function previewOf(id) {
+    return deps.cache.wrap(`yt:${id}`, 600, async () => {
+      /** @type {any} */
+      let web = null;
+      /** @type {any} */
+      let webError = null;
+      try {
+        web = await fetchPlayer(id);
+      } catch (e) {
+        if (/** @type {any} */ (e)?.code !== 'YOUTUBE_UNAVAILABLE') throw e;
+        webError = e;
+      }
+      const preview = previewFromPlayer(id, web) ?? previewFromPlayer(id, await androidPlayer(id));
+      if (preview) return preview;
+      const embed = await oembedPreview(id);
+      if (embed) return embed;
+      // web sayfası açıldı ama video oynatılamıyor (gizli / yaş / bölge) ya da oEmbed "yok" dedi
+      if (embed === false || !webError) throw new AppError(404, 'VIDEO_NOT_FOUND', 'Video bulunamadı');
+      throw webError;
     });
   }
 
   defineTask('studio.youtube', taskHandler(async ({ check, stage, input, user }) => {
     await stage('fetching', 10);
-    const player = await fetchPlayer(input.id);
-    const tracks = player.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? [];
-    // elle yazılmış altyazı önce, yoksa otomatik
-    const track = tracks.find((t) => t.kind !== 'asr') ?? tracks[0];
-    if (!track) throw new AppError(422, 'NO_TRANSCRIPT', 'Bu videonun altyazısı yok');
+    // 0) telefonun gönderdiği altyazı (asıl yol), 1) mobil uygulama yolu, 2) web sayfası
     /** @type {any} */
-    let res;
-    try {
-      res = await fetcher(track.baseUrl, { allowHosts: YT_HOSTS, maxBytes: 4 * 1024 * 1024, timeoutMs: 10_000 });
-    } catch {
-      throw new AppError(502, 'YOUTUBE_UNAVAILABLE', 'YouTube şu an yanıt vermiyor');
+    let track = input.transcript ? { languageCode: input.transcriptLang } : null;
+    let transcript = input.transcript ?? '';
+    // elle yazılmış altyazı önce, yoksa otomatik
+    const pick = (/** @type {any[]} */ list) => list.find((t) => t.kind !== 'asr') ?? list[0];
+    if (!transcript) {
+      track = pick(await androidCaptionTracks(input.id));
+      transcript = track ? await captionText(track.baseUrl) : '';
     }
-    const transcript = res.status === 200 ? transcriptText(res.body.toString('utf8')).slice(0, TRANSCRIPT_MAX_CHARS) : '';
+    if (!transcript) {
+      const player = await fetchPlayer(input.id);
+      track = pick(player.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? []);
+      if (!track) throw new AppError(422, 'NO_TRANSCRIPT', 'Bu videonun altyazısı yok');
+      transcript = await captionText(track.baseUrl);
+    }
     if (!transcript) throw new AppError(422, 'NO_TRANSCRIPT', 'Bu videonun altyazısı yok');
     await check();
     await stage('summarizing', 40);
@@ -539,14 +638,27 @@ function createService(deps) {
       return previewOf(parseYoutubeId(input.url));
     },
 
-    /** POST /studio/youtube-summaries @param {any} user @param {{ url: string, type: string, language: string }} input */
+    /** POST /studio/youtube-summaries @param {any} user @param {{ url: string, type: string, language: string, transcript?: string, transcript_lang?: string, title?: string }} input */
     async createStudioYoutubeSummaries(user, input) {
       const id = parseYoutubeId(input.url);
       requireAi();
-      const info = await previewOf(id);
+      // Telefon altyazıyı ve başlığı gönderdiyse sunucunun YouTube'a ulaşması şart değil
+      const fromPhone = input.transcript?.trim() && input.title?.trim();
+      /** @type {{ title: string }} */
+      let info;
+      try {
+        info = await previewOf(id);
+      } catch (e) {
+        if (!fromPhone || /** @type {any} */ (e)?.code !== 'YOUTUBE_UNAVAILABLE') throw e;
+        info = { title: input.title.trim().slice(0, 200) };
+      }
       return launch(user, 'studio.youtube', {
         cost: YOUTUBE_COST, quota: 'youtube', reason: 'studio_youtube', etaS: 20, tool: 'youtube_summary', prompt: info.title,
-        input: { id, type: input.type, language: input.language, locale: localeOf(user), title: info.title },
+        input: {
+          id, type: input.type, language: input.language, locale: localeOf(user), title: info.title,
+          transcript: input.transcript?.trim() ? input.transcript.trim().slice(0, TRANSCRIPT_MAX_CHARS) : undefined,
+          transcriptLang: input.transcript_lang,
+        },
       });
     },
 

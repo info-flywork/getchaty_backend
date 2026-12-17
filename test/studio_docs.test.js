@@ -357,6 +357,60 @@ test('GET /studio/youtube/preview: geçersiz adres 422, gizli video 404, YouTube
   assert.equal(code(down), 'YOUTUBE_UNAVAILABLE');
 });
 
+test('GET /studio/youtube/preview: web sayfası engellenince mobil istemci, o da yoksa oEmbed kullanılır', async () => {
+  const token = 'test:yp3';
+  t.deps.cache.clear();
+  // web sayfası "bot" doğrulaması istiyor; mobil istemci çalışıyor
+  fakeFetch(() => ({ body: watchPage({ status: 'LOGIN_REQUIRED' }) }));
+  t.deps.youtubeApi = { player: async () => ({ playabilityStatus: { status: 'OK' }, videoDetails: { title: 'Mobil başlık', author: 'Kanal', lengthSeconds: '60' } }) };
+  try {
+    const a = await t.request('GET', `/studio/youtube/preview?url=${encodeURIComponent(YT_URL)}`, { token });
+    assert.equal(a.status, 200);
+    assert.deepEqual([a.body.data.title, a.body.data.channel, a.body.data.duration_sec], ['Mobil başlık', 'Kanal', 60]);
+
+    // web sayfasına hiç ulaşılamıyor, mobil istemci de yok → oEmbed
+    t.deps.cache.clear();
+    t.deps.youtubeApi = { player: async () => null };
+    fakeFetch((url) => (url.includes('/oembed?') ? { status: 200, body: JSON.stringify({ title: 'oEmbed başlık', author_name: 'Kanal 2' }) } : new Error('ağ')));
+    const b = await t.request('GET', `/studio/youtube/preview?url=${encodeURIComponent(YT_URL)}`, { token });
+    assert.equal(b.status, 200);
+    assert.deepEqual([b.body.data.title, b.body.data.channel, b.body.data.duration_sec], ['oEmbed başlık', 'Kanal 2', 0]);
+
+    // oEmbed "yok" derse 404
+    t.deps.cache.clear();
+    fakeFetch((url) => (url.includes('/oembed?') ? { status: 404, body: 'Not Found' } : new Error('ağ')));
+    const c = await t.request('GET', `/studio/youtube/preview?url=${encodeURIComponent(YT_URL)}`, { token });
+    assert.equal(c.status, 404);
+    assert.equal(code(c), 'VIDEO_NOT_FOUND');
+  } finally {
+    t.deps.youtubeApi = undefined;
+    t.deps.cache.clear();
+  }
+});
+
+test('POST /studio/youtube-summaries: sunucu YouTube\'a ulaşamasa da telefonun altyazısı + başlığıyla özet çıkar', async () => {
+  const token = 'test:ys4';
+  const user = await userOf('ys4');
+  await fund(user);
+  t.deps.cache.clear();
+  const ai = fakeAi({ text: 'özet' });
+  fakeFetch(() => new Error('ağ'));
+  const r = await t.request('POST', '/studio/youtube-summaries', {
+    token, body: { url: YT_URL, type: 'short', language: 'app', transcript: 'Telefondaki altyazı', transcript_lang: 'en', title: 'Telefondaki başlık' },
+  });
+  assert.equal(r.status, 202, JSON.stringify(r.body));
+  assert.equal(r.body.data.prompt, 'Telefondaki başlık');
+  const job = await waitTask(token, r.body.data.task_id);
+  assert.equal(job.status, 'done', job.error);
+  assert.match(ai[0].messages.at(-1).content, /Telefondaki altyazı/);
+  // başlık yoksa eskisi gibi 502
+  const noTitle = await t.request('POST', '/studio/youtube-summaries', {
+    token, body: { url: YT_URL, type: 'short', language: 'app', transcript: 'Telefondaki altyazı' },
+  });
+  assert.equal(noTitle.status, 502);
+  assert.equal(code(noTitle), 'YOUTUBE_UNAVAILABLE');
+});
+
 // ---- YouTube özet ----
 
 const TRACKS = [
@@ -386,6 +440,23 @@ test('POST /studio/youtube-summaries: 202 + sözleşme; altyazıdan özet, sohbe
   assert.match(ai[0].messages.at(-1).content, /Merhaba 'dostlar' bütçe yapalım/);
   assert.match(ai[0].messages[0].content, /bullet points/);
   assert.equal(await balanceOf(user), 98);
+});
+
+test('POST /studio/youtube-summaries: telefonun gönderdiği altyazı kullanılır (YouTube altyazı adresine gidilmez)', async () => {
+  const token = 'test:ys3';
+  const user = await userOf('ys3');
+  await fund(user);
+  const ai = fakeAi({ text: 'kısa özet' });
+  const fetches = fakeFetch(() => ({ body: watchPage() }));
+  const r = await t.request('POST', '/studio/youtube-summaries', {
+    token, body: { url: YT_URL, type: 'short', language: 'video', transcript: 'Telefondan gelen altyazı metni', transcript_lang: 'tr' },
+  });
+  assert.equal(r.status, 202);
+  const job = await waitTask(token, r.body.data.task_id);
+  assert.equal(job.status, 'done', job.error);
+  assert.match(ai[0].messages.at(-1).content, /Telefondan gelen altyazı metni/);
+  assert.match(ai[0].messages[0].content, /ISO code "tr"/);
+  assert.ok(!fetches.some((f) => f.url.includes('timedtext')));
 });
 
 test('POST /studio/youtube-summaries: altyazı yoksa iş NO_TRANSCRIPT ile başarısız, token iade; doğrulama 422', async () => {
