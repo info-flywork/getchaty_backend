@@ -199,10 +199,19 @@ test('POST /voices/speech: Pro ister, sesi üretip adres döner', async () => {
     assert.equal(me.status, 200);
     const u = await s.deps.db.one("SELECT id FROM users WHERE firebase_uid = 'tts'");
     await s.deps.db.run("INSERT INTO entitlements (user_id, entitlement) VALUES (?, 'premium')", [u.id]);
+    const start = await s.deps.wallet.balance(u);
     const ok = await s.request('POST', '/voices/speech', { ...auth, body: { voice_id: 'orion', text: 'Merhaba' } });
     assert.equal(ok.status, 200);
     assert.equal(ok.body.data.url, 'https://cdn/x/orion.mp3');
     assert.deepEqual(calls, [['orion', 'Merhaba']]);
+    // her 100 karakter 1 token (en az 1)
+    assert.equal(await s.deps.wallet.balance(u), start - 1);
+    assert.equal((await s.request('POST', '/voices/speech', { ...auth, body: { voice_id: 'orion', text: 'a'.repeat(250) } })).status, 200);
+    assert.equal(await s.deps.wallet.balance(u), start - 4);
+    // ses servisi hata verirse token iade edilir
+    s.deps.speech.synthesize = async () => { throw new Error('eleven down'); };
+    assert.equal((await s.request('POST', '/voices/speech', { ...auth, body: { voice_id: 'orion', text: 'Merhaba' } })).status, 500);
+    assert.equal(await s.deps.wallet.balance(u), start - 4);
     const bad = await s.request('POST', '/voices/speech', { ...auth, body: { voice_id: 'yok', text: 'Merhaba' } });
     assert.equal(bad.status, 404);
   } finally {

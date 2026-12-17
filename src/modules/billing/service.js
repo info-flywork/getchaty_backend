@@ -4,6 +4,9 @@ const { randomUUID } = require('node:crypto');
 const { isDuplicate } = require('../../config/db');
 const { CONSUMABLES } = require('./products');
 
+/** Elle verilen hak (yönetici / test): RevenueCat eşitlemesi silmez, değiştirmez */
+const MANUAL = "COALESCE(store, '') = 'manual'";
+
 /**
  * @param {import('../../container').Container} deps
  */
@@ -43,10 +46,11 @@ function createBillingService(deps) {
     if (!deps.revenueCat.enabled) return { synced: false };
     const sub = await deps.revenueCat.getSubscriber(userId);
     await db.tx(async (conn) => {
-      await conn.query('DELETE FROM entitlements WHERE user_id = ?', [userId]);
+      // Elle verilen haklar (store = 'manual') RevenueCat'te yok: korunur
+      await conn.query(`DELETE FROM entitlements WHERE user_id = ? AND NOT (${MANUAL})`, [userId]);
       for (const [id, e] of Object.entries(sub.entitlements || {})) {
         await conn.query(
-          'INSERT INTO entitlements (user_id, entitlement, product_id, store, expires_at) VALUES (?, ?, ?, ?, ?)',
+          'INSERT IGNORE INTO entitlements (user_id, entitlement, product_id, store, expires_at) VALUES (?, ?, ?, ?, ?)',
           [userId, id, e.product_identifier ?? null, e.store ?? null, e.expires_date ? new Date(e.expires_date) : null],
         );
       }
@@ -128,12 +132,15 @@ function createBillingService(deps) {
     }
     for (const ent of event.entitlement_ids || []) {
       if (event.type === 'EXPIRATION') {
-        await db.run('DELETE FROM entitlements WHERE user_id = ? AND entitlement = ?', [userId, ent]);
+        await db.run(`DELETE FROM entitlements WHERE user_id = ? AND entitlement = ? AND NOT (${MANUAL})`, [userId, ent]);
         continue;
       }
       await db.run(
         `INSERT INTO entitlements (user_id, entitlement, product_id, store, expires_at) VALUES (?, ?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE product_id = VALUES(product_id), store = VALUES(store), expires_at = VALUES(expires_at)`,
+         ON DUPLICATE KEY UPDATE
+           product_id = IF(${MANUAL}, product_id, VALUES(product_id)),
+           expires_at = IF(${MANUAL}, expires_at, VALUES(expires_at)),
+           store = IF(${MANUAL}, store, VALUES(store))`,
         [userId, ent, event.product_id ?? null, event.store ?? null, expires],
       );
     }

@@ -12,9 +12,10 @@ const { extra } = require('../../config/env');
 const { defineTask } = require('../tasks/service');
 const { createStudioDocsRepository } = require('./repository');
 
-const FILE_ANALYSIS_COST = 3;
-const FILE_TRANSLATION_COST = 5;
-const YOUTUBE_COST = 2;
+/** Token bedelleri (1 token ≈ 0,004 $ iç maliyet) */
+const FILE_ANALYSIS_COST = 15;
+const FILE_TRANSLATION_COST = 10;
+const YOUTUBE_COST = 10;
 /** Çeviri: her 20 sayfa için FILE_TRANSLATION_COST; üst sınırlar → 413 */
 const PAGES_PER_STEP = 20;
 const MAX_PAGES = 100;
@@ -29,8 +30,8 @@ const ASK_CONTEXT_MAX_CHARS = 60_000;
 const ASK_HISTORY = 10;
 const PAGE_MAX_BYTES = 5 * 1024 * 1024;
 const PAGE_TIMEOUT_MS = 10_000;
-/** Uzun bağlamlı sohbet modeli (models katalog kimliği) */
-const CHAT_MODEL = 'gpt-5-6';
+/** Uzun bağlamlı sohbet modeli (models katalog kimliği): Gemini Flash-Lite — 1M bağlam, ücretsiz katmana açık, ucuz */
+const CHAT_MODEL = 'gemini-3-8-flash';
 const DOCX_MIME = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const YT_HOSTS = ['www.youtube.com', 'youtube.com'];
 const YT_ID = /^[A-Za-z0-9_-]{11}$/;
@@ -117,11 +118,20 @@ function decodeEntities(s) {
   return once(once(s));
 }
 
+/**
+ * Altyazı satırını düz metne çevirir: bazı videolarda satırlar kaçışlı
+ * `<font color=…><b>` etiketleri ve sıfır genişlikli boşluklar içerir.
+ * @param {string} text
+ */
+function cleanCaption(text) {
+  return text.replace(/<\/?[a-zA-Z][^>]*>/g, ' ').replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/\s+/g, ' ').trim();
+}
+
 /** timedtext XML → düz metin (`<text>` ya da srv3 `<p>`) @param {string} xml */
 function transcriptText(xml) {
   const parts = [];
   for (const m of xml.matchAll(/<(?:text|p)\b[^>]*>([\s\S]*?)<\/(?:text|p)>/g)) {
-    const t = decodeEntities(m[1].replace(/<[^>]+>/g, '')).replace(/\s+/g, ' ').trim();
+    const t = cleanCaption(decodeEntities(m[1].replace(/<[^>]+>/g, '')));
     if (t) parts.push(t);
   }
   return parts.join(' ');
@@ -643,7 +653,7 @@ function createService(deps) {
       const id = parseYoutubeId(input.url);
       requireAi();
       // Telefon altyazıyı ve başlığı gönderdiyse sunucunun YouTube'a ulaşması şart değil
-      const fromPhone = input.transcript?.trim() && input.title?.trim();
+      const fromPhone = cleanCaption(input.transcript ?? '') && input.title?.trim();
       /** @type {{ title: string }} */
       let info;
       try {
@@ -656,7 +666,7 @@ function createService(deps) {
         cost: YOUTUBE_COST, quota: 'youtube', reason: 'studio_youtube', etaS: 20, tool: 'youtube_summary', prompt: info.title,
         input: {
           id, type: input.type, language: input.language, locale: localeOf(user), title: info.title,
-          transcript: input.transcript?.trim() ? input.transcript.trim().slice(0, TRANSCRIPT_MAX_CHARS) : undefined,
+          transcript: cleanCaption(input.transcript ?? '').slice(0, TRANSCRIPT_MAX_CHARS) || undefined,
           transcriptLang: input.transcript_lang,
         },
       });

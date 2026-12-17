@@ -7,11 +7,12 @@ const { extra } = require('../../config/env');
 const { defineTask } = require('../tasks/service');
 const { createStudioRepository } = require('./repository');
 
-const IMAGE_COST = 4;
+/** Token bedelleri (1 token ≈ 0,004 $ iç maliyet): görsel ≈ 0,04 $, video (Kling 2.6 Pro, sessiz) 0,35 $ / 5 sn */
+const IMAGE_COST = 10;
 /** Sohbetten istenen görsel üretilemezse mesajda kalan metin */
 const CHAT_IMAGE_FAILED = 'Görsel üretilemedi. Harcanan hak iade edildi, lütfen tekrar deneyin.';
-const TRANSFORM_COST = 4;
-const VIDEO_COST_PER_5S = 20;
+const TRANSFORM_COST = 10;
+const VIDEO_COST_PER_5S = 90;
 const MAX_VIDEO_BYTES = 100 * 1024 * 1024;
 const ENHANCE_MODEL = 'deepseek-v4-1-flash';
 const ENHANCE_MAX_CHARS = 600;

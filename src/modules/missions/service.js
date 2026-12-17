@@ -8,6 +8,8 @@ const { createMissionsRepository } = require('./repository');
 
 /** Aynı anda çalışabilecek görev sayısı */
 const MAX_RUNNING = 2;
+/** Pro'da görev bedeli (Sonnet ile çok adımlı rapor ≈ 0,2 $) */
+const MISSION_COST = 50;
 /** Görevlerde kullanılan model (ücretsiz kullanıcıya açık, hızlı) */
 const MISSION_MODEL = 'claude-sonnet-5-5';
 const MAX_SECTIONS = 8;
@@ -162,10 +164,11 @@ function createService(deps) {
         throw conflict(`Aynı anda en fazla ${MAX_RUNNING} görev çalışabilir`, 'LIMIT_REACHED');
       }
 
-      // Ücret: Pro → 0 (metin işi); ücretsiz → token yok, tek görev denemesi (sonra 403 PREMIUM_REQUIRED)
+      // Ücret: Pro → MISSION_COST token; ücretsiz → token yok, tek görev denemesi (sonra 403 PREMIUM_REQUIRED)
       const newId = randomUUID(); // hak kaydı görev kimliğiyle: başarısız / erken durdurulan görevde geri verilir
-      await deps.wallet.useFree(user, 'mission', { refId: newId });
-      const cost = 0;
+      const free = await deps.wallet.useFree(user, 'mission', { refId: newId });
+      const cost = free ? 0 : MISSION_COST;
+      if (cost > 0) await deps.wallet.spend(user, cost, { reason: 'mission', refId: newId });
 
       const locale = lang(user.locale);
       const steps = tpl.steps.map((s) => ({ id: s.key, title: pickTitle(s.title_i18n, locale), detail: '', status: 'pending' }));

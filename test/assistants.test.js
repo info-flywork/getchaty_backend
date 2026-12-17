@@ -273,7 +273,7 @@ test('POST /assistants/test sözleşmeye uyar; istem = talimat + dosya metni; hi
   assert.equal(r.status, 200);
   assertShape(r.body.data, fixture('chat_reply.json'));
   assert.equal(r.body.data.content, 'Merhaba, ben bir deneme cevabıyım');
-  assert.equal(r.body.data.model_id, 'gpt-5-6');
+  assert.equal(r.body.data.model_id, 'gpt-5-4-nano');
   assert.equal(r.body.data.chat_id, '');
   assert.equal(r.body.data.status, 'done');
   const sys = calls[0].body.messages[0];

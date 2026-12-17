@@ -23,6 +23,11 @@ const BillingOverview = z.object({
   renews_at: z.string().nullable(),
   trial_ends_at: z.string().nullable(),
   last_restore_at: z.string().nullable(),
+  /** Pro planının dönemi (haftalık / aylık / yıllık); ücretsizde null */
+  plan_period: z.enum(['weekly', 'monthly', 'yearly']).nullable(),
+  /** Canlı sesli sohbet: plan penceresinde (7 / 30 gün) kalan ve toplam saniye; ücretsizde null */
+  voice_seconds_left: z.number().int().nullable(),
+  voice_seconds_limit: z.number().int().nullable(),
   purchases: z.array(Purchase),
 });
 
@@ -30,7 +35,7 @@ const GetMeBillingResponse = BillingOverview;
 
 const Product = z.object({
   id: z.string(),
-  kind: z.enum(['annual_plan', 'monthly_plan', 'token_pack']),
+  kind: z.enum(['annual_plan', 'monthly_plan', 'weekly_plan', 'token_pack']),
   title: z.string(),
   price_label: z.string(),
   price_value: z.number(),
@@ -39,6 +44,8 @@ const Product = z.object({
   trial_days: z.number().int().nullable(),
   savings_percent: z.number().int().nullable(),
   monthly_equivalent_label: z.string().nullable(),
+  /** Planın canlı sesli sohbet dakikası (paketlerde null) */
+  voice_minutes: z.number().int().nullable(),
 });
 
 // GET /billing/products — mock: assets/mock/billing_products.json

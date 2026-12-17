@@ -12,6 +12,8 @@ const parse = (v) => (typeof v === 'string' ? JSON.parse(v) : v);
 const pick = (map, lc) => map[lc] ?? map.en ?? map.tr;
 
 /** Dil kodu (2 harf, küçük) — önbellek anahtarı sayısı sınırlı kalsın */
+/** Sesli okuma bedeli: her 100 karakter 1 token (ElevenLabs Flash ≈ 0,05 $ / 1000 karakter) */
+const speechCost = (text) => Math.max(1, Math.ceil(text.length / 100));
 const localeKey = (user) => (/^[a-z]{2}/i.test(user.locale ?? '') ? user.locale.slice(0, 2).toLowerCase() : 'en');
 
 /**
@@ -101,7 +103,15 @@ function createService(deps) {
       if (!speech.enabled) throw new AppError(503, 'TTS_UNAVAILABLE', 'Ses servisi yapılandırılmamış');
       const voices = await repo.voices();
       if (!voices.some((v) => v.id === input.voice_id)) throw notFound('Ses bulunamadı');
-      return { url: await speech.synthesize(input.voice_id, input.text) };
+      const cost = speechCost(input.text);
+      const refId = randomUUID();
+      await deps.wallet.spend(user, cost, { reason: 'speech', refId });
+      try {
+        return { url: await speech.synthesize(input.voice_id, input.text) };
+      } catch (err) {
+        await deps.wallet.refund(user, cost, { reason: 'speech_failed', refId, quotaRef: null });
+        throw err;
+      }
     },
 
     /** POST /voices/transcribe — ses kaydı → metin (sesli sohbet Pro'ya açık)

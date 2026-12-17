@@ -14600,6 +14600,27 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "plan_period": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "weekly",
+                            "monthly",
+                            "yearly"
+                          ]
+                        },
+                        "voice_seconds_left": {
+                          "nullable": true,
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "voice_seconds_limit": {
+                          "nullable": true,
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
                         "purchases": {
                           "type": "array",
                           "items": {
@@ -14645,6 +14666,9 @@
                         "renews_at",
                         "trial_ends_at",
                         "last_restore_at",
+                        "plan_period",
+                        "voice_seconds_left",
+                        "voice_seconds_limit",
                         "purchases"
                       ],
                       "additionalProperties": false
@@ -14754,6 +14778,7 @@
                                 "enum": [
                                   "annual_plan",
                                   "monthly_plan",
+                                  "weekly_plan",
                                   "token_pack"
                                 ]
                               },
@@ -14790,6 +14815,12 @@
                               "monthly_equivalent_label": {
                                 "nullable": true,
                                 "type": "string"
+                              },
+                              "voice_minutes": {
+                                "nullable": true,
+                                "type": "integer",
+                                "minimum": -9007199254740991,
+                                "maximum": 9007199254740991
                               }
                             },
                             "required": [
@@ -14802,7 +14833,8 @@
                               "token_amount",
                               "trial_days",
                               "savings_percent",
-                              "monthly_equivalent_label"
+                              "monthly_equivalent_label",
+                              "voice_minutes"
                             ],
                             "additionalProperties": false
                           }
@@ -14949,6 +14981,27 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "plan_period": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "weekly",
+                            "monthly",
+                            "yearly"
+                          ]
+                        },
+                        "voice_seconds_left": {
+                          "nullable": true,
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "voice_seconds_limit": {
+                          "nullable": true,
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
                         "purchases": {
                           "type": "array",
                           "items": {
@@ -14994,6 +15047,9 @@
                         "renews_at",
                         "trial_ends_at",
                         "last_restore_at",
+                        "plan_period",
+                        "voice_seconds_left",
+                        "voice_seconds_limit",
                         "purchases"
                       ],
                       "additionalProperties": false
@@ -15150,6 +15206,27 @@
                           "nullable": true,
                           "type": "string"
                         },
+                        "plan_period": {
+                          "nullable": true,
+                          "type": "string",
+                          "enum": [
+                            "weekly",
+                            "monthly",
+                            "yearly"
+                          ]
+                        },
+                        "voice_seconds_left": {
+                          "nullable": true,
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
+                        "voice_seconds_limit": {
+                          "nullable": true,
+                          "type": "integer",
+                          "minimum": -9007199254740991,
+                          "maximum": 9007199254740991
+                        },
                         "purchases": {
                           "type": "array",
                           "items": {
@@ -15195,6 +15272,9 @@
                         "renews_at",
                         "trial_ends_at",
                         "last_restore_at",
+                        "plan_period",
+                        "voice_seconds_left",
+                        "voice_seconds_limit",
                         "purchases"
                       ],
                       "additionalProperties": false

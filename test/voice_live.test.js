@@ -78,3 +78,53 @@ test('canlı görüşme: kamera karesi sıradaki cevaba eklenir', async () => {
   assert.deepEqual(rt.images, ['QUJD']);
   assert.equal(rt.responses, 1);
 });
+
+test('dakika kotası: hak yoksa VOICE_LIMIT ile kapanır; varsa süre dolunca kapanır ve süre yazılır', async () => {
+  const http = require('node:http');
+  const { WebSocket } = require('ws');
+  const { attachVoiceLive } = require('../src/modules/voice_live/server');
+  const keys = { OPENAI_API_KEY: process.env.OPENAI_API_KEY, ELEVENLABS_API_KEY: process.env.ELEVENLABS_API_KEY };
+  process.env.OPENAI_API_KEY = 'sk-test';
+  process.env.ELEVENLABS_API_KEY = 'el-test';
+  let left = 0;
+  const recorded = [];
+  const deps = {
+    auth: { decode: async () => ({ uid: 'u1' }) },
+    users: { findByFirebaseUid: async () => ({ id: 'id1', locale: 'tr' }) },
+    entitlements: { isActive: async () => true },
+    wallet: { voiceSecondsLeft: async () => left, recordVoice: async (_u, s) => { recorded.push(s); } },
+    logger,
+  };
+  const server = http.createServer();
+  // görüşme kendisi sahte: bağlantı açık kalır
+  attachVoiceLive(server, deps, { run: async () => {} });
+  await new Promise((r) => server.listen(0, r));
+  const url = `ws://127.0.0.1:${/** @type {any} */ (server.address()).port}/voice/live?token=x`;
+  /** @returns {Promise<{ code: number, msgs: any[] }>} */
+  const call = () => new Promise((resolve, reject) => {
+    const ws = new WebSocket(url);
+    const msgs = [];
+    ws.on('message', (d) => msgs.push(JSON.parse(String(d))));
+    ws.on('close', (code) => resolve({ code, msgs }));
+    ws.on('error', reject);
+  });
+  try {
+    const none = await call();
+    assert.equal(none.code, 4002);
+    assert.deepEqual(none.msgs, [{ type: 'error', code: 'VOICE_LIMIT' }]);
+    assert.deepEqual(recorded, []);
+
+    left = 1; // 1 saniye hak
+    const started = Date.now();
+    const short = await call();
+    assert.equal(short.code, 4002);
+    assert.deepEqual(short.msgs, [{ type: 'error', code: 'VOICE_LIMIT' }]);
+    assert.ok(Date.now() - started >= 900);
+    await tick();
+    assert.equal(recorded.length, 1);
+    assert.ok(recorded[0] > 0.8 && recorded[0] <= 1);
+  } finally {
+    server.close();
+    for (const [k, v] of Object.entries(keys)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  }
+});

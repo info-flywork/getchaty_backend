@@ -63,7 +63,7 @@ after(() => {
   delete t.deps.aiRetryMs;
 });
 
-const MODEL = 'gpt-5-6';
+const MODEL = 'gpt-5-4-nano';
 const tok = (who) => ({ token: `test:${who}` });
 const userId = async (uid) => (await t.deps.db.one('SELECT id FROM users WHERE firebase_uid = ?', [uid])).id;
 /** Yeni kullanıcı + sohbet → sohbet kimliği */
@@ -122,7 +122,7 @@ test('sözleşme: yanıt üret (201) + liste + chat mock alanlarını taşır', 
   assert.equal(r.body.data.role, 'assistant');
   assert.equal(r.body.data.content, 'Merhaba dünya');
   assert.equal(r.body.data.model_id, MODEL);
-  assert.equal(r.body.data.model_name, 'GPT-5.6');
+  assert.equal(r.body.data.model_name, 'GPT-5.4 nano');
   assert.equal(r.body.data.client_id, null);
   assert.deepEqual(r.body.data.attachments, []);
   const list = await t.request('GET', `/chats/${chatId}/messages`, tok('shape'));
@@ -147,7 +147,7 @@ test('yanıt üret: başlık, önizleme, sayaç, ücretsizde mesaj hakkı (token
   assert.match(calls[0].body.messages[0].content, /"de"/);
   assert.match(calls[0].body.messages[0].content, /earlier in this conversation/);
   assert.ok(!calls[0].body.messages[0].content.includes('bilinmeyen'));
-  assert.equal(calls[0].body.model, 'openai/gpt-5');
+  assert.equal(calls[0].body.model, 'openai/gpt-5-nano');
   await send('flow', chatId, { content: 'ikinci soru' });
   assert.deepEqual(calls[1].body.messages.slice(1).map((m) => [m.role, m.content]),
     [['user', 'x'.repeat(100)], ['assistant', 'Birinci'], ['user', 'ikinci soru']]);
@@ -194,14 +194,14 @@ test('anahtar yok → 503 AI_NOT_CONFIGURED ve ücret düşmez; 429 → 503 AI_B
   assert.equal(await balance('nokey'), before);
 });
 
-test('ücretsiz: günlük 20 mesajdan sonra 402 FREE_LIMIT_REACHED, hiçbir şey yazılmaz; ertesi gün yenilenir; satın alınmış token kullanılmaz', async () => {
+test('ücretsiz: günlük 15 mesajdan sonra 402 FREE_LIMIT_REACHED, hiçbir şey yazılmaz; ertesi gün yenilenir; satın alınmış token kullanılmaz', async () => {
   useAi([{ json: OK_REPLY() }, { json: OK_REPLY() }]);
   const chatId = await newChat('poor');
   const uid = await userId('poor');
   await balance('poor');
   await t.deps.db.run('UPDATE token_wallets SET purchased_balance = 100 WHERE user_id = ?', [uid]);
-  await t.seedRows('free_usage', 19, () => ({ user_id: uid, kind: 'message', ref_id: 'x' }));
-  assert.equal((await send('poor', chatId, { content: 'yirminci' })).status, 201);
+  await t.seedRows('free_usage', 14, () => ({ user_id: uid, kind: 'message', ref_id: 'x' }));
+  assert.equal((await send('poor', chatId, { content: 'on beşinci' })).status, 201);
   const r = await send('poor', chatId, { content: 'x' });
   assert.equal(r.status, 402);
   assert.equal(r.body.code, 'FREE_LIMIT_REACHED');
@@ -243,17 +243,30 @@ test('sesli sohbet yalnız Pro: ücretsize kind=voice sohbet açılamaz, var ola
   assert.equal(after.body.code, 'PREMIUM_REQUIRED');
 });
 
-test('Pro: ücret 0, günlük 300 sınırı → 429 DAILY_LIMIT', async () => {
-  useAi([{ json: OK_REPLY() }]);
+test('Pro: hızlı model 0 token, günde 100 mesajdan sonra 429 DAILY_LIMIT; diğer modeller token_cost kadar harcar', async () => {
+  useAi([{ json: OK_REPLY() }, { json: OK_REPLY() }, { json: OK_REPLY() }]);
   const chatId = await newChat('pro');
-  await t.deps.db.run("INSERT INTO entitlements (user_id, entitlement) VALUES (?, 'premium')", [await userId('pro')]);
-  const r = await send('pro', chatId, { content: 'x' });
-  assert.equal(r.status, 201);
   const uid = await userId('pro');
-  await t.seedRows('token_ledger', 300, () => ({ user_id: uid, delta: 0, reason: 'chat_message', ref_id: null }));
+  await t.deps.db.run("INSERT INTO entitlements (user_id, entitlement) VALUES (?, 'premium')", [uid]);
+  const start = await balance('pro');
+  assert.equal((await send('pro', chatId, { content: 'x' })).status, 201);
+  assert.equal(await balance('pro'), start); // hızlı model: token yok
+  await t.seedRows('token_ledger', 99, () => ({ user_id: uid, delta: 0, reason: 'chat_message', ref_id: null }));
   const limited = await send('pro', chatId, { content: 'x' });
   assert.equal(limited.status, 429);
   assert.equal(limited.body.code, 'DAILY_LIMIT');
+  // Sınır yalnız hızlı modellerde: GPT-5 (4 token) ve Opus (6 token) devam eder, bakiyeden düşer
+  await t.deps.db.run("UPDATE chats SET model_id = 'gpt-5-6' WHERE id = ?", [chatId]);
+  assert.equal((await send('pro', chatId, { content: 'x' })).status, 201);
+  assert.equal(await balance('pro'), start - 4);
+  await t.deps.db.run("UPDATE chats SET model_id = 'claude-opus-5-5' WHERE id = ?", [chatId]);
+  assert.equal((await send('pro', chatId, { content: 'x' })).status, 201);
+  assert.equal(await balance('pro'), start - 10);
+  // Bakiye biterse 402 INSUFFICIENT_TOKENS ve mesaj yazılmaz
+  await t.deps.db.run('UPDATE token_wallets SET free_balance = 0, plan_balance = 0, purchased_balance = 5 WHERE user_id = ?', [uid]);
+  const poor = await send('pro', chatId, { content: 'x' });
+  assert.equal(poor.status, 402);
+  assert.equal(poor.body.code, 'INSUFFICIENT_TOKENS');
 });
 
 test('premium model + ücretsiz kullanıcı → 403 PREMIUM_REQUIRED', async () => {
@@ -350,14 +363,14 @@ test('yeniden üret: aynı id, created_at korunur, içerik / model değişir, fe
   const chatId = await newChat('regen');
   const first = (await send('regen', chatId, { content: 'soru' })).body.data;
   await t.request('PATCH', `/chats/${chatId}/messages/${first.id}/feedback`, { ...tok('regen'), body: { feedback: 'liked' } });
-  await t.deps.db.run("UPDATE chats SET model_id = 'kimi-k3' WHERE id = ?", [chatId]);
+  await t.deps.db.run("UPDATE chats SET model_id = 'deepseek-v4-1-flash' WHERE id = ?", [chatId]);
   const before = await balance('regen');
   const r = await t.request('POST', `/chats/${chatId}/messages/${first.id}/regenerate`, tok('regen'));
   assert.equal(r.status, 200, JSON.stringify(r.body));
   assertShape(r.body.data, fixture('chat_reply.json'));
   assert.equal(r.body.data.id, first.id);
   assert.equal(r.body.data.content, 'Yeni cevap');
-  assert.equal(r.body.data.model_id, 'kimi-k3');
+  assert.equal(r.body.data.model_id, 'deepseek-v4-1-flash');
   assert.equal(r.body.data.feedback, 'none');
   assert.equal(r.body.data.created_at, first.created_at);
   assert.equal(await balance('regen'), before);

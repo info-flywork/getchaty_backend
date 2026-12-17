@@ -25,7 +25,7 @@ class ElevenStream extends EventEmitter {
   }
 
   async start() {
-    const model = extra('ELEVENLABS_VOICE_CHAT_MODEL', 'eleven_turbo_v2_5');
+    const model = extra('ELEVENLABS_VOICE_CHAT_MODEL', 'eleven_flash_v2_5');
     this.ws = this.open(
       `wss://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(this.voiceId)}/stream-input`
         + `?model_id=${model}&output_format=pcm_24000&auto_mode=false&inactivity_timeout=60`,

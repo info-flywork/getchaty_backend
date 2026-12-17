@@ -39,7 +39,7 @@ function assertShape(actual, mock, where = 'data') {
   if (actual !== null) assert.equal(typeof actual, typeof mock, `${where} tipi`);
 }
 
-const MODEL = 'gpt-5-6';
+const MODEL = 'gpt-5-4-nano';
 /** @param {string} who @param {object} [body] */
 const create = (who, body = { model_id: MODEL }) => t.request('POST', '/chats', { token: `test:${who}`, body });
 const userId = async (uid) => (await t.deps.db.one('SELECT id FROM users WHERE firebase_uid = ?', [uid])).id;
@@ -57,7 +57,7 @@ test('sözleşme: oluştur / detay / liste mock alanlarını taşır', async () 
   assert.equal(c.status, 201);
   assertShape(c.body.data, fixture('chat.json'));
   assert.ok(Object.values(NEW_CHAT_TITLES).includes(c.body.data.title));
-  assert.equal(c.body.data.model_name, 'GPT-5.6');
+  assert.equal(c.body.data.model_name, 'GPT-5.4 nano');
   assert.equal(c.body.data.message_count, 0);
   assert.equal(c.body.data.share_url, null);
   const one = await t.request('GET', `/chats/${c.body.data.id}`, { token: 'test:shape' });
@@ -79,15 +79,15 @@ test('değişiklik uçları null döner; ayar / kaydet / yeniden adlandır / mod
   assert.equal(r1.body.data, null);
   assert.equal((await t.request('POST', `/chats/${id}/save`, tok)).body.data, null);
   assert.equal((await t.request('POST', `/chats/${id}/save`, tok)).status, 200); // idempotent
-  const r2 = await t.request('PATCH', `/chats/${id}`, { ...tok, body: { title: '  Yeni ad ', model_id: 'claude-sonnet-5-5' } });
+  const r2 = await t.request('PATCH', `/chats/${id}`, { ...tok, body: { title: '  Yeni ad ', model_id: 'deepseek-v4-1-flash' } });
   assert.equal(r2.status, 200);
   assert.equal(r2.body.data, null);
   const got = (await t.request('GET', `/chats/${id}`, tok)).body.data;
   assert.deepEqual(got.settings, settings);
   assert.equal(got.is_saved, true);
   assert.equal(got.title, 'Yeni ad');
-  assert.equal(got.model_id, 'claude-sonnet-5-5');
-  assert.equal(got.model_name, 'Claude Sonnet 5.5');
+  assert.equal(got.model_id, 'deepseek-v4-1-flash');
+  assert.equal(got.model_name, 'DeepSeek V4.1 Flash');
 });
 
 test('doğrulama: gövde / sorgu / ayar değerleri → 422', async () => {

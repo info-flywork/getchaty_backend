@@ -38,7 +38,7 @@ function assertShape(actual, mock, where = 'data') {
   if (actual !== null) assert.equal(typeof actual, typeof mock, `${where} tipi`);
 }
 
-const MODEL = 'gpt-5-6';
+const MODEL = 'gpt-5-4-nano';
 const userId = async (uid) => (await t.deps.db.one('SELECT id FROM users WHERE firebase_uid = ?', [uid])).id;
 const newChat = async (who) => (await t.request('POST', '/chats', { token: `test:${who}`, body: { model_id: MODEL } })).body.data;
 const newProject = async (who, name = 'Proje') => (await t.request('POST', '/projects', { token: `test:${who}`, body: { name } })).body.data;

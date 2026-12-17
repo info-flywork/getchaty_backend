@@ -4,13 +4,26 @@ const { createWalletRepository } = require('./repository');
 const { AppError, forbidden, unavailable } = require('../../core/errors');
 
 const FREE_DAILY_TOKENS = 10;
-const PLAN_MONTHLY_TOKENS = 1000;
+/** Pro dönem hakkı: aylık plan (ve elle verilen / eski yıllık) her ay, haftalık plan her yenilemede */
+const PLAN_MONTHLY_TOKENS = 800;
+const PLAN_WEEKLY_TOKENS = 200;
+/** Yıllık plan: her ay 600 token (devretmez) */
+const PLAN_YEARLY_TOKENS = 600;
+/** Canlı sesli sohbet: haftalıkta son 7 günde 15 dk, aylıkta son 30 günde 45 dk */
+const VOICE_WEEKLY_SECONDS = 15 * 60;
+const VOICE_MONTHLY_SECONDS = 45 * 60;
+/** Yıllık: son 30 günde 30 dk; ücretsiz deneme süresince 5 dk */
+const VOICE_YEARLY_SECONDS = 30 * 60;
+const VOICE_TRIAL_SECONDS = 5 * 60;
+/** Pro'da 0 token'lı (hızlı) modellerle günlük adil kullanım sınırı */
+const PRO_DAILY_FAST_MESSAGES = 100;
 const TRIAL_TOKENS = 100;
 const TRIAL_MAX_DAYS = 7;
-const PRO_DAILY_MESSAGE_CAP = 300;
-const FREE_DAILY_MESSAGES = 20;
+/** Geriye uyumluluk: Pro günlük sohbet sınırı artık yalnız hızlı modellerde (PRO_DAILY_FAST_MESSAGES) */
+const PRO_DAILY_MESSAGE_CAP = PRO_DAILY_FAST_MESSAGES;
+const FREE_DAILY_MESSAGES = 15;
 const FREE_DAILY_PHOTOS = 2;
-const FREE_DAILY_IMAGES = 1;
+const FREE_TOTAL_IMAGES = 2;
 /**
  * Ücretsiz kullanıcı hakları (Pro'da yok). Token harcanmaz; her kullanım free_usage'a yazılır.
  * daily → her UTC gün yenilenir (402 FREE_LIMIT_REACHED) · daily değil → ömür boyu tek deneme (403 PREMIUM_REQUIRED)
@@ -19,7 +32,7 @@ const FREE_DAILY_IMAGES = 1;
 const FREE_QUOTAS = {
   message: { limit: FREE_DAILY_MESSAGES, daily: true, label: `Bugünkü ${FREE_DAILY_MESSAGES} mesaj hakkını kullandın` },
   photo: { limit: FREE_DAILY_PHOTOS, daily: true, label: `Bugünkü ${FREE_DAILY_PHOTOS} fotoğraf hakkını kullandın` },
-  image: { limit: FREE_DAILY_IMAGES, daily: true, label: 'Bugünkü görsel üretim hakkını kullandın' },
+  image: { limit: FREE_TOTAL_IMAGES, daily: false, label: `Ücretsiz ${FREE_TOTAL_IMAGES} görsel üretim hakkını kullandın` },
   image_transform: { limit: 1, daily: false, label: 'Görsel dönüştürücünün ücretsiz deneme hakkını kullandın' },
   compare: { limit: 1, daily: false, label: 'Model karşılaştırmanın ücretsiz deneme hakkını kullandın' },
   web_page: { limit: 1, daily: false, label: 'Web sohbetinin ücretsiz deneme hakkını kullandın' },
@@ -31,6 +44,15 @@ const FREE_QUOTAS = {
 const DAY_MS = 86_400_000;
 
 /** Kullanıcının dili → i18n JSON'dan başlık (user.locale → en → tr). */
+/** Haftalık abonelik mi? (ürün kimliğinden) @param {any} ent */
+const isWeekly = (ent) => /weekly/i.test(ent?.product_id ?? '');
+/** Yıllık abonelik mi? @param {any} ent */
+const isYearly = (ent) => /yearly|annual/i.test(ent?.product_id ?? '');
+/** Deneme dönemi mi? Haftalık dışında, bitişe ≤ 7 gün kalan dönem (yıllık 3 günlük deneme). @param {any} ent */
+const isTrial = (ent, now = Date.now()) =>
+  !isWeekly(ent) && Boolean(ent?.expires_at) && new Date(ent.expires_at).getTime() - now <= TRIAL_MAX_DAYS * DAY_MS;
+/** @param {any} ent */
+const periodOf = (ent) => (isWeekly(ent) ? 'weekly' : isYearly(ent) ? 'yearly' : 'monthly');
 const pick = (i18n, locale) => i18n?.[locale] ?? i18n?.en ?? i18n?.tr ?? '';
 const iso = (d) => (d ? new Date(d).toISOString() : null);
 const dayKey = (d) => d.toISOString().slice(0, 10);
@@ -66,20 +88,23 @@ function createService(deps) {
     let dirty = false;
 
     const today = dayKey(now);
-    if (w.refilledOn !== today) {
+    // Günlük ücretsiz token yalnız ücretsiz katmanda; Pro'nun bütçesi plan hakkı (+ satın alınan)
+    if (w.refilledOn !== today && !ent) {
       w.free = Math.max(w.free, FREE_DAILY_TOKENS);
       w.refilledOn = today;
       dirty = true;
     }
 
     if (ent) {
-      // Dönem anahtarı: entitlement bitişi + UTC ay — yıllık planda da her ay yeni hak verilir
+      // Dönem anahtarı: haftalıkta entitlement bitişi (her yenileme yeni dönem); aylık / yıllık / elle
+      // verilende bitiş + UTC ay — her ay yeni hak verilir
+      const weekly = isWeekly(ent);
       const expires = ent.expires_at ? new Date(ent.expires_at).toISOString() : 'lifetime';
-      const key = `${expires}|${today.slice(0, 7)}`;
+      const key = weekly ? `${expires}|w` : `${expires}|${today.slice(0, 7)}`;
       if (w.planKey !== key) {
         const sameSub = w.planKey?.split('|')[0] === expires;
-        const trial = !sameSub && ent.expires_at && new Date(ent.expires_at).getTime() - now.getTime() <= TRIAL_MAX_DAYS * DAY_MS;
-        w.plan = trial ? TRIAL_TOKENS : PLAN_MONTHLY_TOKENS;
+        const trial = !weekly && !sameSub && ent.expires_at && new Date(ent.expires_at).getTime() - now.getTime() <= TRIAL_MAX_DAYS * DAY_MS;
+        w.plan = trial ? TRIAL_TOKENS : weekly ? PLAN_WEEKLY_TOKENS : isYearly(ent) ? PLAN_YEARLY_TOKENS : PLAN_MONTHLY_TOKENS;
         w.planKey = key;
         await repo.addLedger(user.id, w.plan, 'plan_grant', null, conn);
         dirty = true;
@@ -134,6 +159,16 @@ function createService(deps) {
     return { free: w.free, plan: w.plan, purchased: w.purchased, total: w.free + w.plan + w.purchased, isPro };
   }
 
+  /** Canlı sesli sohbet hakkı: plan penceresindeki (7 / 30 gün) kullanım düşülür. @param {string} userId @param {any} ent */
+  async function voiceAllowance(userId, ent) {
+    const weekly = isWeekly(ent);
+    const limit = isTrial(ent) ? VOICE_TRIAL_SECONDS
+      : weekly ? VOICE_WEEKLY_SECONDS : isYearly(ent) ? VOICE_YEARLY_SECONDS : VOICE_MONTHLY_SECONDS;
+    const since = new Date(Date.now() - (weekly ? 7 : 30) * DAY_MS);
+    const used = await repo.voiceSecondsSince(userId, since);
+    return { limit, used, left: Math.max(0, limit - used) };
+  }
+
   /** Mağaza adı: entitlement mağazası → son satın alma → "App Store". */
   function storeName(raw) {
     if (!raw) return null;
@@ -148,7 +183,8 @@ function createService(deps) {
       repo.countFreeUsage(user.id, 'message', new Date(`${dayKey(new Date())}T00:00:00.000Z`)),
     ]);
     const expires = ent?.expires_at ? new Date(ent.expires_at) : null;
-    const trial = expires && expires.getTime() - Date.now() <= TRIAL_MAX_DAYS * DAY_MS;
+    const trial = ent && isTrial(ent);
+    const voice = ent ? await voiceAllowance(user.id, ent) : null;
     return {
       plan: ent ? 'pro' : 'free',
       token_balance: w.free + w.plan + w.purchased,
@@ -158,6 +194,9 @@ function createService(deps) {
       renews_at: iso(expires),
       trial_ends_at: trial ? iso(expires) : null,
       last_restore_at: iso(w.lastRestoreAt),
+      plan_period: ent ? periodOf(ent) : null,
+      voice_seconds_left: voice ? voice.left : null,
+      voice_seconds_limit: voice ? voice.limit : null,
       purchases: rows.map((p) => ({
         id: p.id,
         title: p.title_i18n ? pick(p.title_i18n, user.locale) : p.product_id,
@@ -182,6 +221,7 @@ function createService(deps) {
   return {
     FREE_DAILY_TOKENS,
     PLAN_MONTHLY_TOKENS,
+    PLAN_WEEKLY_TOKENS,
     TRIAL_TOKENS,
     PRO_DAILY_MESSAGE_CAP,
     FREE_QUOTAS,
@@ -224,7 +264,8 @@ function createService(deps) {
       await deps.db.tx((c) => repo.addPurchased(user.id, cost, 'refund', meta.refId ?? null, c));
     },
 
-    /** Metin mesajı ücreti: Pro → 0 (günlük sınır 429); ücretsiz → token yok, günlük mesaj hakkı (+ fotoğraf hakkı) düşer. Ücreti döner.
+    /** Metin mesajı ücreti: Pro → modelin token_cost'u (0 ise hızlı model: günde PRO_DAILY_FAST_MESSAGES, sonra 429);
+     * ücretsiz → token yok, günlük mesaj hakkı (+ fotoğraf hakkı) düşer. Ücreti döner.
      * @param {any} user @param {{ token_cost?: number }} model @param {{ reason: string, refId?: string | null, quotaRef?: string, photos?: number }} meta quotaRef: hak kaydının kimliği (yoksa refId) @param {import('mysql2/promise').PoolConnection} [conn]
      * @returns {Promise<number>} */
     async chargeText(user, model, meta, conn) {
@@ -232,8 +273,14 @@ function createService(deps) {
       const st = await load(user, conn);
       if (st.isPro) {
         const dayStart = new Date(`${dayKey(new Date())}T00:00:00.000Z`);
-        if ((await repo.countFreeSince(user.id, dayStart, conn)) >= PRO_DAILY_MESSAGE_CAP) {
-          throw new AppError(429, 'DAILY_LIMIT', 'Günlük mesaj sınırına ulaştın, yarın tekrar dene');
+        const cost = Math.max(0, Number(model?.token_cost ?? 0));
+        if (cost > 0) {
+          await deduct(user, cost, meta, conn, st);
+          return cost;
+        }
+        const used = await repo.countFreeSince(user.id, dayStart, conn);
+        if (used >= PRO_DAILY_FAST_MESSAGES) {
+          throw new AppError(429, 'DAILY_LIMIT', 'Hızlı modellerde günlük sınıra ulaştın; diğer modellerle devam edebilir ya da yarın tekrar deneyebilirsin');
         }
         await repo.addLedger(user.id, 0, meta.reason, meta.refId ?? null, conn);
         return 0;
@@ -242,6 +289,19 @@ function createService(deps) {
       await consumeFree(user, 'message', quotaRef, 1, conn);
       await consumeFree(user, 'photo', quotaRef, meta.photos ?? 0, conn);
       return 0;
+    },
+
+    /** Canlı sesli sohbet için kalan saniye (Pro değilse null). @param {any} user */
+    async voiceSecondsLeft(user) {
+      const ents = await deps.entitlements.list(user.id);
+      const ent = ents.find((e) => e.entitlement === 'premium') ?? ents[0] ?? null;
+      return ent ? (await voiceAllowance(user.id, ent)).left : null;
+    },
+
+    /** Biten görüşmenin süresini yazar. @param {any} user @param {number} seconds */
+    async recordVoice(user, seconds) {
+      const s = Math.max(0, Math.round(seconds));
+      if (s > 0) await repo.addVoiceUsage(user.id, s);
     },
 
     /** GET /me/billing @param {any} user */
@@ -267,6 +327,7 @@ function createService(deps) {
             trial_days: p.trial_days ?? null,
             savings_percent: p.savings_percent ?? null,
             monthly_equivalent_label: p.kind === 'annual_plan' ? money(value / 12, p.ref_currency, locale, 0) : null,
+            voice_minutes: { weekly_plan: VOICE_WEEKLY_SECONDS, monthly_plan: VOICE_MONTHLY_SECONDS, annual_plan: VOICE_YEARLY_SECONDS }[p.kind] / 60 || null,
           };
         }),
         next_cursor: null,
@@ -291,6 +352,7 @@ function createService(deps) {
 }
 
 module.exports = {
-  createService, FREE_DAILY_TOKENS, PLAN_MONTHLY_TOKENS, TRIAL_TOKENS, PRO_DAILY_MESSAGE_CAP,
-  FREE_DAILY_MESSAGES, FREE_DAILY_PHOTOS, FREE_DAILY_IMAGES, FREE_QUOTAS,
+  createService, FREE_DAILY_TOKENS, PLAN_MONTHLY_TOKENS, PLAN_WEEKLY_TOKENS, PLAN_YEARLY_TOKENS, TRIAL_TOKENS, PRO_DAILY_MESSAGE_CAP,
+  PRO_DAILY_FAST_MESSAGES, FREE_DAILY_MESSAGES, FREE_DAILY_PHOTOS, FREE_TOTAL_IMAGES, FREE_QUOTAS,
+  VOICE_WEEKLY_SECONDS, VOICE_MONTHLY_SECONDS, VOICE_YEARLY_SECONDS, VOICE_TRIAL_SECONDS, isWeekly, isYearly,
 };

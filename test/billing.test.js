@@ -91,3 +91,38 @@ test('RevenueCat erişilemezse 503 (istemci tekrar dener)', async () => {
     t.deps.revenueCat.enabled = false;
   }
 });
+
+test('elle verilen Pro (store = manual) geri yükleme / eşitleme ve EXPIRATION ile silinmez', async () => {
+  const uid = (await t.request('GET', '/account', { token: 'test:manualpro' })).body.data.user.id;
+  await t.deps.db.run(
+    "INSERT INTO entitlements (user_id, entitlement, product_id, store, expires_at) VALUES (?, 'premium', 'getchaty_premium_monthly', 'manual', NULL)",
+    [uid],
+  );
+  const premium = async () => (await t.request('GET', '/me/entitlements', { token: 'test:manualpro' })).body.data.is_premium;
+  t.deps.revenueCat.enabled = true;
+  // RevenueCat'te hiçbir şey yok (mağazadan alınmamış)
+  t.deps.revenueCat.getSubscriber = async () => ({ entitlements: {}, non_subscriptions: {} });
+  try {
+    for (const path of ['/billing/sync', '/billing/restore']) {
+      const r = await t.request('POST', path, { token: 'test:manualpro', body: {} });
+      assert.ok(r.status < 300, `${path} ${r.status}`);
+      assert.equal(await premium(), true, path);
+    }
+    // RevenueCat süresi dolmuş bir mağaza hakkı dönse de elle verilen hak değişmez
+    t.deps.revenueCat.getSubscriber = async () => ({
+      entitlements: { premium: { expires_date: new Date(Date.now() - 1000).toISOString(), product_identifier: 'x', store: 'app_store' } },
+      non_subscriptions: {},
+    });
+    await t.request('POST', '/billing/sync', { token: 'test:manualpro' });
+    const [row] = await t.deps.db.query('SELECT store, expires_at FROM entitlements WHERE user_id = ?', [uid]);
+    assert.deepEqual([row.store, row.expires_at], ['manual', null]);
+  } finally {
+    t.deps.revenueCat.enabled = false;
+  }
+  // secret key olmadan gelen EXPIRATION da silmez
+  await t.request('POST', '/billing/revenuecat/webhook', {
+    body: { event: { id: `ev-${Math.random()}`, app_user_id: uid, store: 'APP_STORE', type: 'EXPIRATION', entitlement_ids: ['premium'] } },
+    headers: auth,
+  });
+  assert.equal(await premium(), true);
+});

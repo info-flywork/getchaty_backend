@@ -143,7 +143,7 @@ test('tüm uçlar kimlik ister', async () => {
 
 // ---- dosya analizi ----
 
-test('POST /studio/file-analyses: 202 + sözleşme; iş biter, sohbet + 2 mesaj yazılır, 3 token düşer', async () => {
+test('POST /studio/file-analyses: 202 + sözleşme; iş biter, sohbet + 2 mesaj yazılır, 15 token düşer', async () => {
   const token = 'test:fa1';
   const user = await userOf('fa1');
   await fund(user);
@@ -153,7 +153,7 @@ test('POST /studio/file-analyses: 202 + sözleşme; iş biter, sohbet + 2 mesaj 
   assert.equal(r.status, 202);
   assertShape(r.body.data, fixture('studio_job_file_analysis.json'));
   assert.equal(r.body.data.tool, 'file_analysis');
-  assert.equal(r.body.data.token_cost, 3);
+  assert.equal(r.body.data.token_cost, 15);
   assert.equal(r.body.data.prompt, 'Özetle');
   assert.equal(r.body.data.eta_s, 25);
   const job = await waitTask(token, r.body.data.task_id);
@@ -165,7 +165,7 @@ test('POST /studio/file-analyses: 202 + sözleşme; iş biter, sohbet + 2 mesaj 
   assert.equal(msgs[1].content, 'Belge özeti');
   assert.equal(msgs[0].attachments[0].id, fid);
   assert.match(JSON.stringify(calls[0]), /Gelir artışı yüzde on/);
-  assert.equal(await balanceOf(user), 97);
+  assert.equal(await balanceOf(user), 85);
 });
 
 test('POST /studio/file-analyses: görsel kimliği kabul edilir (vision)', async () => {
@@ -223,7 +223,7 @@ test('POST /studio/file-analyses: yapay zekâ hatasında iş başarısız olur, 
   const fid = await addFile(user);
   const r = await t.request('POST', '/studio/file-analyses', { token, body: { media_id: fid, question: 'a' } });
   assert.equal(r.status, 202);
-  assert.equal(await balanceOf(user), 97);
+  assert.equal(await balanceOf(user), 85);
   const job = await waitTask(token, r.body.data.task_id);
   assert.equal(job.status, 'failed');
   assert.equal(await balanceOf(user), 100);
@@ -258,7 +258,7 @@ test('POST /studio/file-translations: 202 + sözleşme; parça parça çevrilir,
   assert.equal(r.status, 202);
   assertShape(r.body.data, fixture('studio_job_file_translation.json'));
   assert.equal(r.body.data.tool, 'file_translation');
-  assert.equal(r.body.data.token_cost, 5);
+  assert.equal(r.body.data.token_cost, 10);
   assert.equal(r.body.data.prompt, 'urun-katalogu.docx');
   const job = await waitTask(token, r.body.data.task_id);
   assert.equal(job.status, 'done', job.error);
@@ -271,7 +271,7 @@ test('POST /studio/file-translations: 202 + sözleşme; parça parça çevrilir,
   const msgs = await t.deps.db.query('SELECT role, attachments FROM chat_messages WHERE chat_id = ? ORDER BY created_at', [job.result.chat_id]);
   assert.equal(msgs[0].attachments[0].id, fid);
   assert.equal(msgs[1].attachments[0].id, job.result.file_id);
-  assert.equal(await balanceOf(user), 95);
+  assert.equal(await balanceOf(user), 90);
 });
 
 test('POST /studio/file-translations: txt girdisi TXT çıktı verir; sayfa başına maliyet; sınırlar 413', async () => {
@@ -288,7 +288,7 @@ test('POST /studio/file-translations: txt girdisi TXT çıktı verir; sayfa baş
 
   const mid = await addFile(user, { kind: 'pdf', name: 'a.pdf', pages: 45 });
   const cost = await t.request('POST', '/studio/file-translations', { token, body: { media_id: mid, source: 'tr', target: 'en', tone: 'natural' } });
-  assert.equal(cost.body.data.token_cost, 15);
+  assert.equal(cost.body.data.token_cost, 30);
 
   const pages = await addFile(user, { kind: 'pdf', name: 'b.pdf', pages: 101 });
   const tooLong = await t.request('POST', '/studio/file-translations', { token, body: { media_id: pages, source: 'tr', target: 'en', tone: 'natural' } });
@@ -419,7 +419,7 @@ const TRACKS = [
 ];
 const TIMEDTEXT = '<?xml version="1.0"?><transcript><text start="0" dur="2">Merhaba &amp;#39;dostlar&amp;#39;</text><text start="2" dur="2">bütçe yapalım</text></transcript>';
 
-test('POST /studio/youtube-summaries: 202 + sözleşme; altyazıdan özet, sohbet youtube türünde, 2 token', async () => {
+test('POST /studio/youtube-summaries: 202 + sözleşme; altyazıdan özet, sohbet youtube türünde, 10 token', async () => {
   const token = 'test:ys1';
   const user = await userOf('ys1');
   await fund(user);
@@ -429,7 +429,7 @@ test('POST /studio/youtube-summaries: 202 + sözleşme; altyazıdan özet, sohbe
   assert.equal(r.status, 202);
   assertShape(r.body.data, fixture('studio_job_youtube.json'));
   assert.equal(r.body.data.tool, 'youtube_summary');
-  assert.equal(r.body.data.token_cost, 2);
+  assert.equal(r.body.data.token_cost, 10);
   assert.equal(r.body.data.prompt, 'Bütçe yapma');
   const job = await waitTask(token, r.body.data.task_id);
   assert.equal(job.status, 'done', job.error);
@@ -439,7 +439,7 @@ test('POST /studio/youtube-summaries: 202 + sözleşme; altyazıdan özet, sohbe
   assert.ok(fetches.some((f) => f.url.includes('lang=tr')));
   assert.match(ai[0].messages.at(-1).content, /Merhaba 'dostlar' bütçe yapalım/);
   assert.match(ai[0].messages[0].content, /bullet points/);
-  assert.equal(await balanceOf(user), 98);
+  assert.equal(await balanceOf(user), 90);
 });
 
 test('POST /studio/youtube-summaries: telefonun gönderdiği altyazı kullanılır (YouTube altyazı adresine gidilmez)', async () => {
@@ -609,6 +609,11 @@ test('yardımcılar: YouTube kimliği, altyazı XML, uzun sayfada ilgili bölüm
   assert.equal(parseYoutubeId(`https://www.youtube.com/shorts/${VID}`), VID);
   assert.throws(() => parseYoutubeId('https://youtube.com/watch?v=abc'), (/** @type {any} */ e) => e.code === 'INVALID_YOUTUBE_URL');
   assert.equal(transcriptText('<transcript><p t="0"><s>Bir</s><s> iki</s></p><text>&lt;üç&gt;</text></transcript>'), 'Bir iki <üç>');
+  // kaçışlı biçim etiketleri ve sıfır genişlikli boşluklar temizlenir
+  assert.equal(
+    transcriptText('<transcript><text>\u200B&lt;font color=&quot;#00BCE7&quot;&gt;&lt;b&gt;\u200B Merhaba \u200B&lt;/b&gt;&lt;/font&gt;</text></transcript>'),
+    'Merhaba',
+  );
 
   const filler = Array.from({ length: 80 }, (_, i) => `Alakasız paragraf ${i}. ${'lorem '.repeat(150)}`);
   const hit = 'Peribacası jeolojisi: tüf aşınması burada anlatılır.';

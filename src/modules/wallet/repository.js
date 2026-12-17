@@ -54,6 +54,17 @@ function createWalletRepository(db) {
       return Number(row?.n ?? 0);
     },
 
+    /** Canlı sesli sohbet: `since`'ten beri kullanılan saniye @param {string} userId @param {Date} since */
+    async voiceSecondsSince(userId, since) {
+      const row = await db.one('SELECT COALESCE(SUM(seconds), 0) AS s FROM voice_usage WHERE user_id = ? AND created_at >= ?', [userId, since]);
+      return Number(row?.s ?? 0);
+    },
+
+    /** @param {string} userId @param {number} seconds */
+    addVoiceUsage(userId, seconds) {
+      return db.run('INSERT INTO voice_usage (user_id, seconds) VALUES (?, ?)', [userId, seconds]);
+    },
+
     /** Ücretsiz kota kullanımı: `since` verilirse o andan beri, yoksa tümü @param {Date | null} since */
     async countFreeUsage(userId, kind, since, conn) {
       const row = since

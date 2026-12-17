@@ -8,9 +8,9 @@ const { defineTask } = require('../tasks/service');
 const { createAssistantsRepository, USER_LIMIT } = require('./repository');
 
 /** Kapak üretiminin token bedeli */
-const COVER_TOKEN_COST = 2;
+const COVER_TOKEN_COST = 10;
 /** Deneme modunda varsayılan model */
-const DEFAULT_TEST_MODEL = 'gpt-5-6';
+const DEFAULT_TEST_MODEL = 'gpt-5-4-nano'; // ücretsiz katmana açık hızlı model
 /** Bilgi dosyası metinlerinin deneme isteminde toplam üst sınırı (karakter) */
 const FILES_TEXT_MAX = 30_000;
 /** Kapak ucunun işi beklediği en uzun süre / yoklama aralığı (ms) */

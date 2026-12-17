@@ -183,7 +183,7 @@ test('requires_file: dosyasız → 422 FILE_REQUIRED; başkasının dosyası →
   assert.ok(ai.calls.some((c) => c.messages[1].content.includes('Ahmet CV metni')));
 });
 
-test('ücretsiz: ikinci görev 403 PREMIUM_REQUIRED (görev oluşmaz); Pro sınırsız ve ücretsiz', async () => {
+test('ücretsiz: ikinci görev 403 PREMIUM_REQUIRED (görev oluşmaz); Pro’da görev 50 token', async () => {
   const u = await user('poor');
   await settled('poor', (await start('poor')).body.data.id);
   const r = await start('poor');
@@ -195,7 +195,7 @@ test('ücretsiz: ikinci görev 403 PREMIUM_REQUIRED (görev oluşmaz); Pro sın�
   const before = await balance(pro);
   const run = (await start('pro')).body.data;
   await settled('pro', run.id);
-  assert.equal(await balance(pro), before);
+  assert.equal(await balance(pro), before - 50);
 });
 
 test('en fazla 2 çalışan görev → 409 LIMIT_REACHED; durdurunca yenisi başlar; durdurma: iptal, iş CANCELLED, ilerlemiş görevde iade yok', async () => {

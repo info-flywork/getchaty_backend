@@ -131,7 +131,7 @@ test('POST /jobs/:id/cancel kimlik ister', async () => {
 
 // ---- görsel üretme ----
 
-test('POST /studio/images: 202 + sözleşme; iş biter, medya detayı ve sayaç yazılır, token 4 düşer', async () => {
+test('POST /studio/images: 202 + sözleşme; iş biter, medya detayı ve sayaç yazılır, token 10 düşer', async () => {
   process.env.OPENROUTER_API_KEY = 'sk-test';
   const token = 'test:img1';
   const user = await userOf('img1');
@@ -141,10 +141,10 @@ test('POST /studio/images: 202 + sözleşme; iş biter, medya detayı ve sayaç 
   assert.equal(r.status, 202);
   assertShape(r.body.data, fixture('studio_job_image.json'));
   assert.equal(r.body.data.tool, 'image_generator');
-  assert.equal(r.body.data.token_cost, 4);
+  assert.equal(r.body.data.token_cost, 10);
   assert.equal(r.body.data.style_label, null);
   assert.equal(r.body.data.status, 'queued');
-  assert.equal(await t.deps.wallet.balance(user), 96);
+  assert.equal(await t.deps.wallet.balance(user), 90);
 
   const job = await waitTask(token, r.body.data.task_id);
   assert.equal(job.status, 'done', job.error);
@@ -155,7 +155,7 @@ test('POST /studio/images: 202 + sözleşme; iş biter, medya detayı ve sayaç 
   assert.equal(m.body.data.tool, 'image_generator');
   assert.equal(m.body.data.kind, 'image');
   assert.equal(m.body.data.is_saved, false);
-  assert.equal(m.body.data.token_cost, 4);
+  assert.equal(m.body.data.token_cost, 10);
   assert.ok(m.body.data.url.includes('studio/images/'));
   assert.ok(t.deps.storage.files.size >= 2);
   const prof = await t.deps.db.one('SELECT image_count FROM user_profiles WHERE user_id = ?', [user.id]);
@@ -212,7 +212,7 @@ test('sahiplik: başkasının referans / kaynak medyası 404 MEDIA_NOT_FOUND, to
   assert.equal(await t.deps.wallet.balance(thief), 100);
 });
 
-test('ücretsiz: günde 1 görsel (token 0, ikincisi 402 FREE_LIMIT_REACHED); başarısız iş hakkı geri verir; video 403', async () => {
+test('ücretsiz: toplam 2 görsel (token 0, üçüncüsü 403 PREMIUM_REQUIRED); başarısız iş hakkı geri verir; video 403', async () => {
   process.env.OPENROUTER_API_KEY = 'sk-test';
   const token = 'test:freeimg';
   const user = await userOf('freeimg');
@@ -229,9 +229,14 @@ test('ücretsiz: günde 1 görsel (token 0, ikincisi 402 FREE_LIMIT_REACHED); ba
   assert.equal(r.body.data.token_cost, 0);
   assert.equal((await waitTask(token, r.body.data.task_id)).status, 'done');
   assert.equal(await t.deps.wallet.balance(user), 10); // token harcanmadı
+  const second = await t.request('POST', '/studio/images', { token, body: { prompt: 'bir kuş', aspect_ratio: '1:1' } });
+  assert.equal(second.status, 202);
+  assert.equal((await waitTask(token, second.body.data.task_id)).status, 'done');
+  // hak günlük değil, toplam: ertesi gün de yenilenmez
+  await t.deps.db.run('UPDATE free_usage SET created_at = created_at - INTERVAL 1 DAY WHERE user_id = ?', [user.id]);
   const again = await t.request('POST', '/studio/images', { token, body: { prompt: 'bir köpek', aspect_ratio: '1:1' } });
-  assert.equal(again.status, 402);
-  assert.equal(code(again), 'FREE_LIMIT_REACHED');
+  assert.equal(again.status, 403);
+  assert.equal(code(again), 'PREMIUM_REQUIRED');
 
   const v = await t.request('POST', '/studio/videos', { token, body: { prompt: 'yağmurlu sokak', duration_sec: 5, aspect_ratio: '9:16', motion: 'balanced' } });
   assert.equal(v.status, 403);
@@ -266,7 +271,7 @@ test('POST /studio/transforms: 202 + sözleşme, stil adı kullanıcının dilin
   assertShape(r.body.data, fixture('studio_job_image.json'));
   assert.equal(r.body.data.tool, 'image_transformer');
   assert.equal(r.body.data.style_label, 'Fotogerçekçi');
-  assert.equal(r.body.data.token_cost, 4);
+  assert.equal(r.body.data.token_cost, 10);
   const job = await waitTask(token, r.body.data.task_id);
   assert.equal(job.status, 'done', job.error);
   assert.match(calls[0].body.messages[0].content[0].text, /photorealistic/);
@@ -313,20 +318,20 @@ test('POST /studio/videos: anahtar yoksa 503 VIDEO_NOT_CONFIGURED, token harcanm
   assert.equal(await t.deps.wallet.balance(user), 100);
 });
 
-test('POST /studio/videos: 202 + sözleşme; 10 sn → 40 token; iş biter, MP4 + küçük resim yazılır', async () => {
+test('POST /studio/videos: 202 + sözleşme; 10 sn → 180 token; iş biter, MP4 + küçük resim yazılır', async () => {
   process.env.FAL_KEY = 'fal-test';
   const token = 'test:vid1';
   const user = await userOf('vid1');
-  await fund(user);
+  await fund(user, 200);
   fakeVideo();
   const r = await t.request('POST', '/studio/videos', { token,
     body: { prompt: 'Yağmurlu gecede neon sokak', duration_sec: 10, aspect_ratio: '9:16', motion: 'dynamic' } });
   assert.equal(r.status, 202);
   assertShape(r.body.data, fixture('studio_job_video.json'));
   assert.equal(r.body.data.tool, 'video_generator');
-  assert.equal(r.body.data.token_cost, 40);
+  assert.equal(r.body.data.token_cost, 180);
   assert.equal(r.body.data.style_label, null);
-  assert.equal(await t.deps.wallet.balance(user), 60);
+  assert.equal(await t.deps.wallet.balance(user), 20);
   const job = await waitTask(token, r.body.data.task_id);
   assert.equal(job.status, 'done', job.error);
   const m = await t.request('GET', `/media/${job.result.media_id}`, { token });
@@ -430,7 +435,7 @@ test('POST /jobs/:id/cancel: çalışan iş iptal olur, sonuç yazılmaz, token 
   await fakeAi({ gate });
   const r = await t.request('POST', '/studio/images', { token, body: { prompt: 'bir kedi', aspect_ratio: '1:1' } });
   const id = r.body.data.task_id;
-  assert.equal(await t.deps.wallet.balance(user), 96);
+  assert.equal(await t.deps.wallet.balance(user), 90);
   const c = await t.request('POST', `/jobs/${id}/cancel`, { token, body: {} });
   assert.equal(c.status, 200);
   assert.equal(c.body.data, null);
@@ -455,7 +460,7 @@ test('POST /jobs/:id/cancel: bitmiş iş değişmez (iade yok); başkasının i�
   assert.equal((await waitTask('test:can2', id)).status, 'done');
   assert.equal((await t.request('POST', `/jobs/${id}/cancel`, { token: 'test:can2', body: {} })).status, 200);
   assert.equal((await waitTask('test:can2', id)).status, 'done');
-  assert.equal(await t.deps.wallet.balance(user), 96);
+  assert.equal(await t.deps.wallet.balance(user), 90);
   assert.equal((await t.request('POST', `/jobs/${id}/cancel`, { token: 'test:can2_other', body: {} })).status, 404);
   assert.equal((await t.request('POST', `/jobs/${randomUUID()}/cancel`, { token: 'test:can2', body: {} })).status, 404);
 });
@@ -506,7 +511,7 @@ test('sohbet: model görsel işareti verirse bekleyen ekli yanıt döner, iş bi
   const user = await userOf('chatimg');
   await fund(user);
   await fakeAi({ text: '[[IMAGE]] A cozy cabin by a misty lake, watercolor\nGörseliniz hazırlanıyor.' });
-  const c = await t.request('POST', '/chats', { token, body: { model_id: 'gpt-5-6' } });
+  const c = await t.request('POST', '/chats', { token, body: { model_id: 'gpt-5-4-nano' } });
   assert.equal(c.status, 201, JSON.stringify(c.body));
   const chatId = c.body.data.id;
   const r = await t.request('POST', `/chats/${chatId}/messages`, { token, body: { content: 'göl kenarında kulübe çiz' } });

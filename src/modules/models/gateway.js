@@ -11,8 +11,9 @@ const STUDIO_IMAGE_MODEL = 'google/gemini-2.5-flash-image';
 /** Ses eki çözümleme: ses girdisi destekleyen model (gemini-2.5-flash
  * OpenRouter'dan kaldırıldı). .env TRANSCRIBE_MODEL ile değiştirilebilir. */
 const TRANSCRIBE_MODEL = 'google/gemini-3.5-flash-lite';
-const FAL_VIDEO_MODEL = 'fal-ai/kling-video/v2/master/text-to-video';
-const FAL_VIDEO_I2V_MODEL = 'fal-ai/kling-video/v2/master/image-to-video';
+/** Kling 2.6 Pro, sessiz: 0,07 $ / sn (2.0 Master 0,28 $ / sn idi) */
+const FAL_VIDEO_MODEL = 'fal-ai/kling-video/v2.6/pro/text-to-video';
+const FAL_VIDEO_I2V_MODEL = 'fal-ai/kling-video/v2.6/pro/image-to-video';
 const CHAT_TIMEOUT_MS = 55_000;
 const VIDEO_TIMEOUT_MS = 300_000;
 
@@ -153,8 +154,8 @@ function createGateway(deps, { maxReplyChars }) {
       const body = {
         prompt: motion ? `${prompt}. Camera/motion: ${motion}` : prompt,
         duration: String(durationSec),
-        aspect_ratio: aspectRatio,
-        ...(startImageUrl ? { image_url: startImageUrl } : {}),
+        generate_audio: false, // sesli üretim iki kat ücretli
+        ...(startImageUrl ? { start_image_url: startImageUrl } : { aspect_ratio: aspectRatio }),
       };
       const job = await call(`https://queue.fal.run/${startImageUrl ? FAL_VIDEO_I2V_MODEL : FAL_VIDEO_MODEL}`, { method: 'POST', body: JSON.stringify(body) });
       if (!job?.status_url || !job?.response_url) throw new AppError(502, 'AI_UPSTREAM_ERROR', 'Video işi başlatılamadı');

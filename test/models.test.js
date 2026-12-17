@@ -75,7 +75,14 @@ test('GET /models: iç alanlar cevapta yok, mock kimlikleri korunur', async () =
   }
   const byId = Object.fromEntries(r.body.data.items.map((m) => [m.id, m]));
   assert.equal(byId['gpt-6-astra'].requires_premium, true);
-  assert.equal(byId['gpt-5-6'].requires_premium, false);
+  // Fiyatlandırma v2: ücretsiz katmanda yalnız hızlı (0 token) modeller
+  for (const id of ['gpt-5-4-nano', 'deepseek-v4-1-flash', 'gemini-3-8-flash']) {
+    assert.equal(byId[id].requires_premium, false, id);
+    assert.equal(byId[id].token_cost, 0, id);
+  }
+  assert.equal(byId['gpt-5-6'].requires_premium, true);
+  assert.equal(byId['claude-sonnet-5-5'].requires_premium, true);
+  assert.equal(byId['claude-opus-5-5'].token_cost, 6);
   const ids = r.body.data.items.map((m) => m.id);
   for (const m of fixture('models.json').items) assert.ok(ids.includes(m.id), m.id);
   assert.ok(ids.includes('gpt-5-6') && ids.includes('claude-sonnet-5') && ids.includes('gemini-3-pro'));
@@ -102,15 +109,16 @@ test('GET /models: pasif model listede yok (önbellek temizlenince)', async () =
   t.deps.cache.invalidate('models');
 });
 
-test('resolve / assertUsable: pasif → 422, premium modeli ücretsiz kullanıcı → 403, gpt-5-6 serbest', async () => {
+test('resolve / assertUsable: pasif → 422, premium modeli ücretsiz kullanıcı → 403, hızlı model serbest', async () => {
   const svc = t.deps.models;
   await assert.rejects(() => svc.resolve('yok-boyle-model'), is(422, 'MODEL_UNAVAILABLE'));
   await t.request('GET', '/models', { token: 'test:free' });
   const free = await t.deps.db.one("SELECT id FROM users WHERE firebase_uid = 'free'");
   const pro = await svc.resolve('gpt-6-astra');
   await assert.rejects(() => svc.assertUsable(free, pro), is(403, 'PREMIUM_REQUIRED'));
-  await svc.assertUsable(free, await svc.resolve('gpt-5-6'));
-  await svc.assertUsable(free, await svc.resolve('claude-sonnet-5-5'));
+  await svc.assertUsable(free, await svc.resolve('gpt-5-4-nano'));
+  const sonnet = await svc.resolve('claude-sonnet-5-5');
+  await assert.rejects(() => svc.assertUsable(free, sonnet), is(403, 'PREMIUM_REQUIRED'));
   await t.deps.db.run("INSERT INTO entitlements (user_id, entitlement) VALUES (?, 'premium')", [free.id]);
   await svc.assertUsable(free, pro);
 });
@@ -213,6 +221,10 @@ test('video: anahtar yoksa 503 VIDEO_NOT_CONFIGURED; kuyruk akışı MP4 döner'
   assert.match(h.calls[0].url, /^https:\/\/queue\.fal\.run\//);
   assert.equal(h.calls[0].headers.Authorization, 'Key fal-test');
   assert.match(h.calls[0].body.prompt, /yavaş zoom/);
+  // Kling 2.6 Pro, sessiz (sesli üretim iki kat ücretli)
+  assert.match(h.calls[0].url, /kling-video\/v2\.6\/pro\/text-to-video$/);
+  assert.equal(h.calls[0].body.generate_audio, false);
+  assert.equal(h.calls[0].body.aspect_ratio, '9:16');
   for (const k of ['aiFetch', 'aiPollMs', 'videoDownload']) delete t.deps[k];
   delete process.env.FAL_KEY;
 });

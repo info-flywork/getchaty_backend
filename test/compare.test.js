@@ -16,6 +16,8 @@ let behavior = /** @type {Record<string, string | Error>} */ ({});
 const asked = /** @type {string[]} */ ([]);
 before(async () => {
   t = await setup();
+  // Karşılaştırma mantığı testleri: M'deki modeller ücretsiz katmana açık ve 0 token (fiyat kuralları wallet testlerinde)
+  await t.deps.db.run('UPDATE ai_models SET requires_premium = 0, token_cost = 0 WHERE id IN (?, ?, ?, ?, ?)', M);
   realChat = t.deps.models.chat;
   t.deps.models.chat = async ({ model }) => {
     asked.push(model.id);

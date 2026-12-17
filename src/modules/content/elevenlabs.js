@@ -31,7 +31,7 @@ function createSpeech({ storage, fetch: f = fetch }) {
       const key = extra('ELEVENLABS_API_KEY');
       if (!key) throw new Error('ELEVENLABS_API_KEY tanımlı değil');
       const voiceId = voiceIdOf(voice);
-      const model = extra('ELEVENLABS_MODEL', 'eleven_multilingual_v2');
+      const model = extra('ELEVENLABS_MODEL', 'eleven_flash_v2_5');
       const hash = createHash('sha256').update(`${voiceId}|${model}|${text}`).digest('hex').slice(0, 32);
       const r = await f(`https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_128`, {
         method: 'POST',
