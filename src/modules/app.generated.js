@@ -15,6 +15,7 @@ const modules = [
   require('./messages/routes'),
   require('./missions/routes'),
   require('./models/routes'),
+  require('./moderation/routes'),
   require('./profile/routes'),
   require('./projects/routes'),
   require('./session/routes'),
@@ -37,6 +38,7 @@ function registerServices(c) {
   c.messages = require('./messages/service').createService(c);
   c.missions = require('./missions/service').createService(c);
   c.models = require('./models/service').createService(c);
+  c.moderation = require('./moderation/service').createService(c);
   c.profile = require('./profile/service').createService(c);
   c.projects = require('./projects/service').createService(c);
   c.session = require('./session/service').createService(c);

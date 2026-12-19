@@ -7,6 +7,10 @@ const MAX_MESSAGES = 100;
 const MAX_CHATS = 50;
 const MAX_THUMBS = 30;
 
+/** Herkese açık sayfaya "Rapor et" bağlantısı (moderation modülünün rapor sayfası) @param {string} html @param {string} token @param {string} lang */
+const withReport = (html, token, lang) => html.replace('</main>',
+  `<p style="text-align:center;margin-top:24px"><a href="/s/${token}/report" rel="nofollow" style="color:#b3261e">${lang === 'tr' ? 'Bu içeriği rapor et' : 'Report this content'}</a></p></main>`);
+
 /**
  * Paylaşım bağlantıları: sohbet / proje için salt okunur herkese açık sayfa. register.js `deps.sharing` olarak kaydeder.
  * Belirteç sohbet / proje modüllerinde durur (setShareToken / byShareToken); burada adres ve sayfa üretilir.
@@ -39,7 +43,7 @@ function createService(deps) {
       const chat = await deps.chats.byShareToken(token);
       if (chat) {
         const messages = await deps.messages.transcript({ id: chat.user_id }, chat.id, MAX_MESSAGES);
-        return { status: 200, html: chatPage(chat, messages, lang) };
+        return { status: 200, html: withReport(chatPage(chat, messages, lang), token, lang) };
       }
       const project = await deps.projects.byShareToken(token);
       if (!project) return missing;
@@ -49,7 +53,7 @@ function createService(deps) {
         repo.thumbs(project.user_id, project.id, MAX_THUMBS),
       ]);
       const urls = thumbs.map((r) => deps.storage.url(r.path_thumb));
-      return { status: 200, html: projectPage(project, chats, urls, lang) };
+      return { status: 200, html: withReport(projectPage(project, chats, urls, lang), token, lang) };
     },
   };
 }

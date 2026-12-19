@@ -57,6 +57,8 @@ function styleLabel(styleKey, locale) {
 }
 
 const iso = (d) => new Date(d).toISOString();
+/** Üretilen görsel baytları → sınıflandırıcıya giden data URL @param {Buffer} buf */
+const dataUrl = (buf) => `data:image/png;base64,${buf.toString('base64')}`;
 
 /**
  * AI Studio görsel araçları: görsel üret, dönüştür, video üret, istem iyileştir; üretilen medyanın detayı, kütüphaneye
@@ -203,6 +205,8 @@ function createService(deps) {
     const ref = await ownedMedia(user, input.reference_media_id).catch(() => null);
     const buf = await deps.models.image({ prompt: input.prompt, aspectRatio: input.aspect_ratio, referenceImage: ref?.url });
     await check();
+    await stage('safety', 75);
+    await deps.moderation.checkOutput(user, { tool: 'image_generator', prompt: input.prompt, imageUrl: dataUrl(buf) });
     await stage('saving', 85);
     const paths = await storeImage(buf, taskId);
     const id = randomUUID();
@@ -226,6 +230,8 @@ function createService(deps) {
     await stage('generating', 30);
     const buf = await deps.models.image({ prompt: input.prompt, aspectRatio: input.aspect_ratio, referenceImage: src?.url });
     await check();
+    await stage('safety', 75);
+    await deps.moderation.checkOutput(user, { tool: 'image_transformer', prompt: input.prompt, imageUrl: dataUrl(buf) });
     await stage('saving', 85);
     const paths = await storeImage(buf, taskId);
     const id = randomUUID();
@@ -260,8 +266,9 @@ function createService(deps) {
   return {
     /** POST /studio/images @param {any} user @param {{ prompt: string, aspect_ratio: string, reference_media_id?: string | null }} input */
     async createStudioImages(user, input) {
-      await ownedMedia(user, input.reference_media_id);
+      const ref = await ownedMedia(user, input.reference_media_id);
       requireAi();
+      await deps.moderation.checkInput(user, { tool: 'image_generator', prompt: input.prompt, imageUrl: ref?.url });
       return launch(user, 'studio.image', {
         cost: IMAGE_COST, quota: 'image', reason: 'studio_image', etaS: 25, tool: 'image_generator', prompt: input.prompt, styleKey: null,
         aspectRatio: input.aspect_ratio,
@@ -273,6 +280,7 @@ function createService(deps) {
      * @param {any} user @param {{ prompt: string, chatMessageId: string }} input */
     async startChatImage(user, input) {
       requireAi();
+      await deps.moderation.checkInput(user, { tool: 'chat_image', prompt: input.prompt });
       return launch(user, 'studio.image', {
         cost: IMAGE_COST, quota: 'image', reason: 'chat_image', etaS: 25, tool: 'image_generator', prompt: input.prompt, styleKey: null,
         aspectRatio: '1:1',
@@ -282,8 +290,10 @@ function createService(deps) {
 
     /** POST /studio/transforms @param {any} user @param {{ media_id: string, style: string, similarity: string }} input */
     async createStudioTransforms(user, input) {
-      await ownedMedia(user, input.media_id);
+      const src = await ownedMedia(user, input.media_id);
       requireAi();
+      // istem uygulamanın sabit stil şablonu; yüklenen fotoğraf denetlenir
+      await deps.moderation.checkInput(user, { tool: 'image_transformer', imageUrl: src?.url, userText: false });
       const prompt = `${/** @type {Record<string, string>} */ (STYLE_PROMPTS)[input.style]}. ${/** @type {Record<string, string>} */ (SIMILARITY_PROMPTS)[input.similarity]}`;
       return launch(user, 'studio.transform', {
         cost: TRANSFORM_COST, quota: 'image_transform', reason: 'studio_transform', etaS: 25, tool: 'image_transformer', prompt, styleKey: input.style,
@@ -294,8 +304,9 @@ function createService(deps) {
 
     /** POST /studio/videos @param {any} user @param {{ prompt: string, duration_sec: number, aspect_ratio: string, motion: string, start_media_id?: string | null }} input */
     async createStudioVideos(user, input) {
-      await ownedMedia(user, input.start_media_id);
+      const start = await ownedMedia(user, input.start_media_id);
       if (!extra('FAL_KEY')) throw unavailable('Video servisi yapılandırılmamış', 'VIDEO_NOT_CONFIGURED');
+      await deps.moderation.checkInput(user, { tool: 'video_generator', prompt: input.prompt, imageUrl: start?.url });
       return launch(user, 'studio.video', {
         cost: VIDEO_COST_PER_5S * (input.duration_sec / 5), quota: null, reason: 'studio_video', etaS: 90, tool: 'video_generator',
         prompt: input.prompt, styleKey: null, aspectRatio: input.aspect_ratio,

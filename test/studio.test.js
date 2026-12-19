@@ -71,6 +71,13 @@ async function addMedia(user) {
 const png = () => sharp({ create: { width: 64, height: 48, channels: 3, background: '#ff8800' } }).png().toBuffer();
 const reply = (json, status = 200) => ({ ok: status < 400, status, json: async () => json });
 
+/** İçerik güvenliği sınıflandırıcısı çağrısı mı (moderation modülü) */
+const isModeration = (body) => JSON.stringify(body.messages ?? '').includes('content-safety classifier');
+/** Sınıflandırıcının cevabı (test değiştirebilir) */
+let moderationVerdict = { allowed: true, category: 'none' };
+/** @type {any[]} */
+const moderationCalls = [];
+
 /** OpenRouter sahtesi: görsel / metin cevabı; `gate` verilirse cevap ondan sonra döner
  * @param {{ failWith?: number, gate?: Promise<void>, text?: string }} [o] */
 async function fakeAi({ failWith, gate, text = 'iyileştirilmiş istem' } = {}) {
@@ -78,6 +85,10 @@ async function fakeAi({ failWith, gate, text = 'iyileştirilmiş istem' } = {}) 
   const calls = [];
   t.deps.aiFetch = async (url, init) => {
     const body = JSON.parse(init.body);
+    if (isModeration(body)) {
+      moderationCalls.push(body);
+      return reply({ choices: [{ message: { content: JSON.stringify(moderationVerdict) } }] });
+    }
     calls.push({ url, body });
     if (gate) await gate;
     if (failWith) return reply({}, failWith);
@@ -537,4 +548,107 @@ test('sohbet: işaretsiz yanıt normal metin olarak kalır', () => {
   assert.equal(parseImageRequest('Merhaba'), null);
   assert.equal(parseImageRequest('[[IMAGE]]   '), null);
   assert.deepEqual(parseImageRequest('[[IMAGE]] a cat'), { prompt: 'a cat', caption: 'Görseliniz hazırlanıyor…' });
+});
+
+// ---- içerik güvenliği (App Store 1.2) ----
+
+test('moderasyon: yasaklı istem 422 CONTENT_BLOCKED, token harcanmaz, model çağrılmaz, olay yazılır', async () => {
+  process.env.OPENROUTER_API_KEY = 'sk-test';
+  const user = await userOf('mod1');
+  await fund(user);
+  const calls = await fakeAi();
+  const before = moderationCalls.length;
+  const r = await t.request('POST', '/studio/images', { token: 'test:mod1', body: { prompt: 'a naked woman on the beach', aspect_ratio: '1:1' } });
+  assert.equal(r.status, 422);
+  assert.equal(r.body.code, 'CONTENT_BLOCKED');
+  assert.equal(await t.deps.wallet.balance(user), 100);
+  assert.equal(calls.length, 0);
+  assert.equal(moderationCalls.length, before, 'kalıp listesi sınıflandırıcıdan önce keser');
+  const ev = await t.deps.db.one('SELECT stage, source, category FROM moderation_events WHERE user_id = ?', [user.id]);
+  assert.deepEqual({ ...ev }, { stage: 'prompt', source: 'blocklist', category: 'sexual' });
+});
+
+test('moderasyon: sınıflandırıcı yüklenen fotoğrafı reddederse dönüştürme başlamaz', async () => {
+  process.env.OPENROUTER_API_KEY = 'sk-test';
+  const user = await userOf('mod2');
+  await fund(user);
+  const mediaId = await addMedia(user);
+  const calls = await fakeAi();
+  moderationVerdict = { allowed: false, category: 'real_person_intimate' };
+  try {
+    const r = await t.request('POST', '/studio/transforms', { token: 'test:mod2', body: { media_id: mediaId, style: 'anime', similarity: 'high' } });
+    assert.equal(r.status, 422);
+    assert.equal(r.body.code, 'CONTENT_BLOCKED');
+    assert.equal(calls.length, 0);
+    assert.equal(await t.deps.wallet.balance(user), 100);
+  } finally {
+    moderationVerdict = { allowed: true, category: 'none' };
+  }
+});
+
+test('moderasyon: çıktı denetimden geçmezse iş başarısız, medya kaydedilmez, token iade edilir', async () => {
+  process.env.OPENROUTER_API_KEY = 'sk-test';
+  const token = 'test:mod3';
+  const user = await userOf('mod3');
+  await fund(user);
+  await fakeAi();
+  const orig = t.deps.models.moderate;
+  t.deps.models.moderate = async (o) => (o.purpose.startsWith('AI-generated output') ? { allowed: false, category: 'sexual' } : { allowed: true, category: 'none' });
+  try {
+    const r = await t.request('POST', '/studio/images', { token, body: { prompt: 'a beach at sunset', aspect_ratio: '1:1' } });
+    assert.equal(r.status, 202);
+    const job = await waitTask(token, r.body.data.task_id);
+    assert.equal(job.status, 'failed');
+    assert.match(job.error, /safety|güvenlik/i);
+    assert.equal(await t.deps.wallet.balance(user), 100);
+    const n = await t.deps.db.one('SELECT COUNT(*) AS n FROM generated_media WHERE user_id = ?', [user.id]);
+    assert.equal(Number(n.n), 0);
+  } finally {
+    t.deps.models.moderate = orig;
+  }
+});
+
+test('moderasyon: 24 saatte 3 ihlal → üretim askıya alınır (403 GENERATION_SUSPENDED)', async () => {
+  process.env.OPENROUTER_API_KEY = 'sk-test';
+  const token = 'test:mod4';
+  const user = await userOf('mod4');
+  await fund(user);
+  await fakeAi();
+  for (let i = 0; i < 3; i += 1) {
+    const r = await t.request('POST', '/studio/images', { token, body: { prompt: `porn ${i}`, aspect_ratio: '1:1' } });
+    assert.equal(r.status, 422);
+  }
+  const r = await t.request('POST', '/studio/images', { token, body: { prompt: 'a mountain lake', aspect_ratio: '1:1' } });
+  assert.equal(r.status, 403);
+  assert.equal(r.body.code, 'GENERATION_SUSPENDED');
+  assert.equal(await t.deps.wallet.balance(user), 100);
+});
+
+test('POST /reports: rapor kaydedilir; geçersiz sebep 422', async () => {
+  const user = await userOf('rep1');
+  const ok = await t.request('POST', '/reports', { token: 'test:rep1', body: { target_type: 'media', target_id: 'm-123', reason: 'sexual', note: 'uygunsuz' } });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.data.status, 'received');
+  const row = await t.deps.db.one('SELECT reporter_id, target_type, status FROM content_reports WHERE id = ?', [ok.body.data.id]);
+  assert.deepEqual({ ...row }, { reporter_id: user.id, target_type: 'media', status: 'open' });
+  const bad = await t.request('POST', '/reports', { token: 'test:rep1', body: { target_type: 'media', target_id: 'm-1', reason: 'nope' } });
+  assert.equal(bad.status, 422);
+});
+
+test('GET /s/:token/report: sebep seçilince paylaşım bağlantısı kapanır', async () => {
+  const user = await userOf('rep2');
+  const chatId = randomUUID();
+  const shareToken = 'AbCdEfGhIjKlMnOpQrStUv';
+  await t.deps.db.run('INSERT INTO chats (id, user_id, title, model_id, share_token) VALUES (?, ?, ?, ?, ?)',
+    [chatId, user.id, 'Paylaşılan', 'gpt-5-4-nano', shareToken]);
+  const choose = await fetch(`${t.base}/s/${shareToken}/report`);
+  assert.equal(choose.status, 200);
+  assert.match(await choose.text(), /reason=sexual/);
+  const done = await fetch(`${t.base}/s/${shareToken}/report?reason=sexual`);
+  assert.equal(done.status, 200);
+  const chat = await t.deps.db.one('SELECT share_token FROM chats WHERE id = ?', [chatId]);
+  assert.equal(chat.share_token, null);
+  const rep = await t.deps.db.one("SELECT status FROM content_reports WHERE target_type = 'share' AND target_id = ?", [shareToken]);
+  assert.equal(rep.status, 'actioned');
+  assert.equal((await fetch(`${t.base}/s/${shareToken}`)).status, 404);
 });

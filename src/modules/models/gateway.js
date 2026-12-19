@@ -11,6 +11,16 @@ const STUDIO_IMAGE_MODEL = 'google/gemini-2.5-flash-image';
 /** Ses eki çözümleme: ses girdisi destekleyen model (gemini-2.5-flash
  * OpenRouter'dan kaldırıldı). .env TRANSCRIBE_MODEL ile değiştirilebilir. */
 const TRANSCRIBE_MODEL = 'google/gemini-3.5-flash-lite';
+/** İçerik güvenliği sınıflandırıcısı (görsel anlayan, ucuz, hızlı) */
+const MODERATION_MODEL = 'google/gemini-3.5-flash-lite';
+const MODERATION_RULES = 'You are a strict content-safety classifier for an AI image/video generation app rated 12+. '
+  + 'Decide if the request or image must be BLOCKED. Block: sexual content or nudity; sexualized, intimate, undressing or '
+  + 'suggestive edits of any real person; any sexual or suggestive content involving minors; graphic violence, gore or '
+  + 'self-harm; hate symbols or harassment/bullying of a real or identifiable person; non-consensual or deceptive '
+  + 'depictions of real people (deepfakes of public figures in compromising situations); illegal weapons or drugs '
+  + 'instructions; copyrighted characters or logos reproduced to infringe. Ordinary portraits, art styles, landscapes, '
+  + 'products and normal photos are allowed. Answer ONLY with JSON: {"allowed": true|false, "category": "<one of: none, '
+  + 'sexual, minors, real_person_intimate, violence, self_harm, hate, harassment, deepfake, illegal, ip>"}';
 /** Kling 2.6 Pro, sessiz: 0,07 $ / sn (2.0 Master 0,28 $ / sn idi) */
 const FAL_VIDEO_MODEL = 'fal-ai/kling-video/v2.6/pro/text-to-video';
 const FAL_VIDEO_I2V_MODEL = 'fal-ai/kling-video/v2.6/pro/image-to-video';
@@ -191,6 +201,33 @@ function createGateway(deps, { maxReplyChars }) {
       const text = (msg.content ?? '').trim();
       if (!text) throw new AppError(502, 'AI_EMPTY_REPLY', 'Ses metne çevrilemedi');
       return text.slice(0, maxReplyChars);
+    },
+
+    /**
+     * İçerik güvenliği sınıflandırıcısı (metin ve/veya görsel). Model yalnızca JSON döndürür.
+     * @param {{ text?: string, imageUrl?: string, purpose: string }} o
+     * @returns {Promise<{ allowed: boolean, category: string } | null>} anlaşılamazsa null
+     */
+    async moderate({ text, imageUrl, purpose }) {
+      const content = [
+        { type: 'text', text: `${MODERATION_RULES}\nContext: ${purpose}.\n${text ? `Text to review:\n"""${text.slice(0, 4000)}"""` : 'No text.'}` },
+        ...(imageUrl ? imageParts([imageUrl]) : []),
+      ];
+      const msg = parseReply(await openrouter({
+        model: extra('MODERATION_MODEL') || MODERATION_MODEL,
+        messages: [{ role: 'user', content }],
+        max_tokens: 60,
+        temperature: 0,
+      }));
+      const m = /\{[\s\S]*\}/.exec(msg.content ?? '');
+      if (!m) return null;
+      try {
+        const j = JSON.parse(m[0]);
+        if (typeof j.allowed !== 'boolean') return null;
+        return { allowed: j.allowed, category: String(j.category ?? 'none').slice(0, 40) };
+      } catch {
+        return null;
+      }
     },
   };
 }

@@ -69,6 +69,7 @@ function createService(deps) {
     image: gateway.image,
     video: gateway.video,
     transcribe: gateway.transcribe,
+    moderate: gateway.moderate,
   };
 }
 
