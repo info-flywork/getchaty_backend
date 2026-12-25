@@ -506,6 +506,20 @@ test('POST /studio/web-pages: 201 + sözleşme; sayfa metni + web sohbeti yazıl
   assert.equal(row.chat_id, r.body.data.chat_id);
 });
 
+test('POST /studio/web-pages: aşırı iç içe etiketli sayfa sunucuyu kilitlemeden 422 döner; olağan derinlik okunur', async () => {
+  const token = 'test:wp3';
+  await userOf('wp3');
+  const nest = (n) => `${'<div>'.repeat(n)}<p>${'Uzun bir paragraf metni. '.repeat(20)}</p>${'</div>'.repeat(n)}`;
+  for (const body of [`<html><body>${nest(3000)}</body></html>`, `<p>a</p>${nest(3000)}`]) {
+    fakeFetch(() => ({ body }));
+    const t0 = Date.now();
+    assert.equal(code(await t.request('POST', '/studio/web-pages', { token, body: { url: 'https://example.com/' } })), 'PAGE_UNREADABLE');
+    assert.ok(Date.now() - t0 < 2000);
+  }
+  fakeFetch(() => ({ body: `<html><body>${nest(60)}</body></html>` }));
+  assert.equal((await t.request('POST', '/studio/web-pages', { token, body: { url: 'https://example.com/' } })).status, 201);
+});
+
 test('POST /studio/web-pages: düz metin kabul; html dışı / kısa içerik 422 PAGE_UNREADABLE; geçersiz adres 422 INVALID_URL', async () => {
   const token = 'test:wp2';
   fakeFetch(() => ({ contentType: 'text/plain', body: 'Düz metin sayfası. '.repeat(10) }));

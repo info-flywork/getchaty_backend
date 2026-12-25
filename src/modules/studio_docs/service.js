@@ -29,6 +29,8 @@ const PAGE_CONTENT_MAX_CHARS = 150_000;
 const ASK_CONTEXT_MAX_CHARS = 60_000;
 const ASK_HISTORY = 10;
 const PAGE_MAX_BYTES = 5 * 1024 * 1024;
+/** Sayfada izin verilen iç içe etiket derinliği (gerçek sayfalar ~30-60); aşırısı okuyucuyu kilitler */
+const PAGE_MAX_DEPTH = 300;
 const PAGE_TIMEOUT_MS = 10_000;
 /** Uzun bağlamlı sohbet modeli (models katalog kimliği): Gemini Flash-Lite — 1M bağlam, ücretsiz katmana açık, ucuz */
 const CHAT_MODEL = 'gemini-3-8-flash';
@@ -577,6 +579,27 @@ function createService(deps) {
 
   // ---- web sayfası ----
 
+  /** Ağaç PAGE_MAX_DEPTH'ten derin mi (özyinelemesiz: yığın taşmaz) @param {any} root */
+  function tooDeep(root) {
+    let depth = 1;
+    let node = root;
+    while (node) {
+      if (depth > PAGE_MAX_DEPTH) return true;
+      if (node.firstElementChild) {
+        node = node.firstElementChild;
+        depth += 1;
+        continue;
+      }
+      while (node && node !== root && !node.nextElementSibling) {
+        node = node.parentElement;
+        depth -= 1;
+      }
+      if (!node || node === root) return false;
+      node = node.nextElementSibling;
+    }
+    return false;
+  }
+
   /** Adres → { title, text } (okunamazsa 422) @param {string} href */
   async function readPage(href) {
     const unreadable = () => new AppError(422, 'PAGE_UNREADABLE', 'Sayfa okunamadı');
@@ -599,6 +622,7 @@ function createService(deps) {
     } else {
       try {
         const { document } = parseHTML(raw);
+        if (tooDeep(document)) throw unreadable();
         const article = new Readability(/** @type {any} */ (document), { charThreshold: 50 }).parse();
         text = tidy(article?.textContent ?? '');
         title = tidy(article?.title || document.title || host);
