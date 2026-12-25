@@ -15,6 +15,10 @@ const MISSION_MODEL = 'claude-sonnet-5-5';
 const MAX_SECTIONS = 8;
 const FILE_CHARS = 20_000;
 const CONTEXT_CHARS = 4_000;
+/** Rapor adımı: Türkçe 8 bölüm 3000 token'ı aşıp JSON'u yarıda kesiyordu */
+const REPORT_MAX_TOKENS = 8000;
+/** Görev arka planda çalışır: uzun rapor sohbetin 55 sn sınırına takılmasın */
+const STEP_TIMEOUT_MS = 150_000;
 
 /** Kullanıcının dili → i18n JSON (user.locale → en → tr) */
 const pickI18n = (i18n, locale) => i18n?.[locale] ?? i18n?.en ?? i18n?.tr ?? { title: '', description: '' };
@@ -35,8 +39,28 @@ function parseReport(text) {
     raw = a >= 0 && b > a ? JSON.parse(text.slice(a, b + 1)) : null;
   } catch { /* geçersiz JSON */ }
   const p = ReportReply.safeParse(raw);
-  if (!p.success) throw new AppError(502, 'AI_UPSTREAM_ERROR', 'Yapay zekâ cevabı anlaşılamadı');
-  return p.data.sections;
+  if (p.success) return p.data.sections;
+  const saved = salvageSections(text);
+  if (!saved.length) throw new AppError(502, 'AI_UPSTREAM_ERROR', 'Yapay zekâ cevabı anlaşılamadı');
+  return saved;
+}
+
+/** Yarıda kesilmiş ya da bozuk JSON'dan tamamlanmış bölümleri kurtarır; yarım kalan son bölüm atılır
+ * @param {string} text @returns {{ title: string, body: string }[]} */
+function salvageSections(text) {
+  const str = '"((?:[^"\\\\]|\\\\[\\s\\S])*)"';
+  const re = new RegExp(`"title"\\s*:\\s*${str}\\s*,\\s*"body"\\s*:\\s*${str}`, 'g');
+  const out = [];
+  for (const m of text.matchAll(re)) {
+    try {
+      // modelin metin içine kaçışsız koyduğu satır sonları JSON'da geçersizdir
+      const [title, body] = [m[1], m[2]].map((s) =>
+        JSON.parse(`"${s.replace(/\r?\n/g, '\\n').replace(/\t/g, '\\t')}"`).trim());
+      if (title && body) out.push({ title: title.slice(0, 200), body: body.slice(0, 8000) });
+    } catch { /* bu bölüm okunamadı */ }
+    if (out.length === MAX_SECTIONS) break;
+  }
+  return out;
 }
 
 const oneLine = (s, n) => s.replace(/\s+/g, ' ').trim().slice(0, n);
@@ -75,18 +99,26 @@ async function runMission({ input, user, stage, deps }) {
         ctxText ? `Previous steps output:\n${ctxText}` : '',
         `Current step (${i + 1}/${plan.length}): ${plan[i].instruction}`,
         last
-          ? `Reply ONLY with JSON: {"sections":[{"title":"...","body":"..."}]} — at most ${MAX_SECTIONS} sections, body in plain text.`
+          ? `Reply ONLY with JSON: {"sections":[{"title":"...","body":"..."}]} — at most ${MAX_SECTIONS} sections, body in plain text, at most 150 words per section.`
           : 'Reply with concise notes for this step only.',
       ].filter(Boolean).join('\n\n');
-      const r = await deps.models.chat({
+      const ask = () => deps.models.chat({
         model,
         system: `You are an expert assistant carrying out a multi-step task for the user. Write in the user's language (locale: ${locale}).`,
         messages: [{ role: 'user', content: prompt }],
-        maxTokens: last ? 3000 : 1500,
+        maxTokens: last ? REPORT_MAX_TOKENS : 1500,
+        timeoutMs: STEP_TIMEOUT_MS,
       });
+      const r = await ask();
 
       if (last) {
-        report = parseReport(r.content);
+        try {
+          report = parseReport(r.content);
+        } catch {
+          // okunamayan rapor: önceki adımlar boşa gitmesin, yalnızca bu adım bir kez daha
+          deps.logger.warn('mission_report_unreadable', { runId: run.id, chars: r.content.length });
+          report = parseReport((await ask()).content);
+        }
         if (!(await repo.isRunning(run.id))) throw cancelled();
         await repo.markStep(run.id, i, 'done', oneLine(report[0].title, 160));
       } else {
@@ -190,6 +222,17 @@ function createService(deps) {
       const row = await repo.find(user.id, input.id);
       if (!row) throw notFound('Görev bulunamadı');
       return toRun(row, lang(user.locale));
+    },
+
+    /** POST /missions/:id/retry — başarısız / durdurulmuş görevi aynı hedef ve dosyayla yeniden başlatır (yeni görev; 201)
+     * @param {any} user @param {{ id: string }} input */
+    async createMissionsRetry(user, input) {
+      const row = await repo.findForTask(user.id, input.id);
+      if (!row) throw notFound('Görev bulunamadı');
+      if (row.status !== 'failed' && row.status !== 'cancelled') {
+        throw conflict('Yalnızca başarısız ya da durdurulmuş görev yeniden denenebilir', 'NOT_RETRYABLE');
+      }
+      return this.createMissions(user, { template_id: row.template_id, goal: row.goal, media_id: row.file_id ?? undefined });
     },
 
     /** POST /missions/:id/stop — çalışanı durdurur; hiçbir adım bitmediyse iade. Bitmiş görevde idempotent

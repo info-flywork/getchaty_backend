@@ -6,6 +6,7 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { test, before, after } = require('node:test');
 const { setup } = require('./helpers');
+const { parseReport } = require('../src/modules/missions/service');
 
 /** @type {Awaited<ReturnType<typeof setup>>} */
 let t;
@@ -19,6 +20,10 @@ async function fakeAi(_url, init) {
   if (ai.gate) await ai.gate;
   if (ai.mode === 'down') return { ok: false, status: 500, json: async () => ({}) };
   const last = body.messages[body.messages.length - 1].content;
+  if (ai.mode === 'badonce' && last.includes('Reply ONLY with JSON')) {
+    ai.mode = 'ok';
+    return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'rapor değil' } }] }) };
+  }
   const content = last.includes('Reply ONLY with JSON')
     ? (ai.mode === 'badjson' ? 'rapor değil' : `\`\`\`json\n${JSON.stringify(sections)}\n\`\`\``)
     : 'Adım notları';
@@ -254,6 +259,42 @@ test('hata: yapay zekâ servisi düşerse görev failed + deneme hakkı iade; bo
   assert.equal((await settled('fail', b.id)).status, 'failed');
   assert.equal(await trials(u), 0);
   ai.mode = 'ok';
+});
+
+test('rapor yarıda kesilirse tamamlanan bölümler kurtarılır; tamamen bozuksa son adım bir kez daha denenir', async () => {
+  const cut = '```json\n{"sections":[{"title":"Bir","body":"Tam \\"gövde\\"\nikinci satır"},{"title":"İki","body":"yarım kal';
+  assert.deepEqual(parseReport(cut), [{ title: 'Bir', body: 'Tam "gövde"\nikinci satır' }]);
+  assert.throws(() => parseReport('rapor değil'));
+
+  await user('once');
+  ai.mode = 'badonce';
+  const run = (await start('once')).body.data;
+  const done = await settled('once', run.id);
+  ai.mode = 'ok';
+  assert.equal(done.status, 'completed');
+  assert.equal(done.completed_steps, 4);
+});
+
+test('retry: başarısız görev aynı hedef ve dosyayla yeni görev olarak başlar; tamamlanmışta 409; başkasınınki 404', async () => {
+  const u = await user('again');
+  const file = await addFile(u.id, 'Tekrar CV metni');
+  ai.mode = 'down';
+  const first = (await start('again', { template_id: 'mt_4', goal: 'CV mi iyileştir', media_id: file })).body.data;
+  assert.equal((await settled('again', first.id)).status, 'failed');
+  ai.mode = 'ok';
+  await user('stranger');
+  assert.equal((await t.request('POST', `/missions/${first.id}/retry`, { token: 'test:stranger' })).status, 404);
+  assert.equal((await t.request('POST', `/missions/${first.id}/retry`)).status, 401);
+  ai.calls.length = 0;
+  const r = await t.request('POST', `/missions/${first.id}/retry`, { token: 'test:again' });
+  assert.equal(r.status, 201);
+  assert.notEqual(r.body.data.id, first.id);
+  assert.equal(r.body.data.goal, 'CV mi iyileştir');
+  assert.equal((await settled('again', r.body.data.id)).status, 'completed');
+  assert.ok(ai.calls.some((c) => c.messages[1].content.includes('Tekrar CV metni')));
+  const again = await t.request('POST', `/missions/${r.body.data.id}/retry`, { token: 'test:again' });
+  assert.equal(again.status, 409);
+  assert.equal(again.body.code, 'NOT_RETRYABLE');
 });
 
 test('sahiplik: başkasının görevi görünmez / durdurulamaz / kaydedilemez (404)', async () => {

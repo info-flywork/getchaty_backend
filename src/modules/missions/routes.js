@@ -1,7 +1,7 @@
 'use strict';
 
 const { defineModule } = require('../../core/route');
-const { ListMissionsTemplatesResponse, CreateMissionsBody, CreateMissionsResponse, GetMissionsParams, GetMissionsResponse, CreateMissionsStopParams, CreateMissionsStopBody, SaveMissionsParams, SaveMissionsBody } = require('./schemas');
+const { ListMissionsTemplatesResponse, CreateMissionsBody, CreateMissionsResponse, GetMissionsParams, GetMissionsResponse, CreateMissionsStopParams, CreateMissionsStopBody, CreateMissionsRetryParams, CreateMissionsRetryBody, CreateMissionsRetryResponse, SaveMissionsParams, SaveMissionsBody } = require('./schemas');
 
 // Yollar Flutter'ın çağırdığıyla BİREBİR (sözleşme). Handler yalnızca servisi çağırır.
 module.exports = defineModule('missions', '', [
@@ -42,6 +42,17 @@ module.exports = defineModule('missions', '', [
     request: { params: CreateMissionsStopParams, body: CreateMissionsStopBody },
     response: null,
     handler: ({ user, params, query, body, deps }) => deps.missions.createMissionsStop(user, { ...params, ...query, ...body }),
+  },
+  {
+    method: 'post',
+    path: '/missions/:id/retry',
+    summary: 'Başarısız / durdurulmuş görevi aynı hedefle yeniden başlatır: yeni MissionRun (değilse 409 NOT_RETRYABLE)',
+    auth: 'required',
+    status: 201,
+    rateLimit: { windowMs: 60000, max: 5 },
+    request: { params: CreateMissionsRetryParams, body: CreateMissionsRetryBody },
+    response: CreateMissionsRetryResponse,
+    handler: ({ user, params, query, body, deps }) => deps.missions.createMissionsRetry(user, { ...params, ...query, ...body }),
   },
   {
     method: 'post',

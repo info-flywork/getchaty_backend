@@ -58,8 +58,15 @@ const CreateMissionsStopParams = z.object({ id: z.string().min(1).max(64) });
 
 const CreateMissionsStopBody = z.object({}).strict();
 
+const CreateMissionsRetryParams = z.object({ id: z.string().min(1).max(64) });
+
+const CreateMissionsRetryBody = z.object({}).strict();
+
+// POST /missions/:id/retry
+const CreateMissionsRetryResponse = MissionRun;
+
 const SaveMissionsParams = z.object({ id: z.string().min(1).max(64) });
 
 const SaveMissionsBody = z.object({}).strict();
 
-module.exports = { ListMissionsTemplatesResponse, CreateMissionsBody, CreateMissionsResponse, GetMissionsParams, GetMissionsResponse, CreateMissionsStopParams, CreateMissionsStopBody, SaveMissionsParams, SaveMissionsBody };
+module.exports = { ListMissionsTemplatesResponse, CreateMissionsBody, CreateMissionsResponse, GetMissionsParams, GetMissionsResponse, CreateMissionsStopParams, CreateMissionsStopBody, CreateMissionsRetryParams, CreateMissionsRetryBody, CreateMissionsRetryResponse, SaveMissionsParams, SaveMissionsBody };

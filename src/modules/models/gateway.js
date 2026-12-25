@@ -49,8 +49,8 @@ function createGateway(deps, { maxReplyChars }) {
   const doFetch = () => deps.aiFetch ?? fetch;
   const retryWaitMs = () => deps.aiRetryMs ?? 1000;
 
-  /** OpenRouter'a tek istek (429 / 5xx / ağ hatasında 1 kez tekrar) */
-  async function openrouter(payload) {
+  /** OpenRouter'a tek istek (429 / 5xx / ağ hatasında 1 kez tekrar) @param {any} payload @param {number} [timeoutMs] */
+  async function openrouter(payload, timeoutMs = CHAT_TIMEOUT_MS) {
     const key = extra('OPENROUTER_API_KEY');
     if (!key) throw unavailable('Yapay zekâ servisi yapılandırılmamış', 'AI_NOT_CONFIGURED');
     let lastStatus = 0;
@@ -60,7 +60,7 @@ function createGateway(deps, { maxReplyChars }) {
           method: 'POST',
           headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
-          signal: AbortSignal.timeout(CHAT_TIMEOUT_MS),
+          signal: AbortSignal.timeout(timeoutMs),
         });
         if (res.ok) return await res.json();
         lastStatus = res.status;
@@ -90,10 +90,10 @@ function createGateway(deps, { maxReplyChars }) {
   return {
     /**
      * @param {{ model: { upstream_model: string }, messages: { role: string, content: string }[], system?: string,
-     *   maxTokens?: number, webSearch?: boolean, images?: string[], audio?: { data: string, format: string }[] }} o
+     *   maxTokens?: number, timeoutMs?: number, webSearch?: boolean, images?: string[], audio?: { data: string, format: string }[] }} o
      * @returns {Promise<{ content: string, latency_ms: number, sources: { title: string, url: string }[] }>}
      */
-    async chat({ model, messages, system, maxTokens, webSearch, images = [], audio = [] }) {
+    async chat({ model, messages, system, maxTokens, timeoutMs, webSearch, images = [], audio = [] }) {
       /** @type {any[]} */
       const msgs = messages.map((m) => ({ role: m.role, content: m.content }));
       // görsel / ses ekleri son kullanıcı mesajına eklenir
@@ -112,7 +112,7 @@ function createGateway(deps, { maxReplyChars }) {
         ...(webSearch ? { plugins: [{ id: 'web' }] } : {}),
       };
       const started = performance.now();
-      const msg = parseReply(await openrouter(payload));
+      const msg = parseReply(await openrouter(payload, timeoutMs));
       const content = (msg.content ?? '').trim();
       if (!content) throw new AppError(502, 'AI_EMPTY_REPLY', 'Yapay zekâ boş cevap verdi');
       const sources = (msg.annotations ?? [])

@@ -63,7 +63,7 @@ function createMissionsRepository(db) {
     /** İş (worker) için: sahibi sorguda @param {string} userId @param {string} id */
     findForTask(userId, id) {
       return db.one(
-        'SELECT id, goal, file_id, status, token_cost FROM mission_runs WHERE id = ? AND user_id = ?',
+        'SELECT id, template_id, goal, file_id, status, token_cost FROM mission_runs WHERE id = ? AND user_id = ?',
         [id, userId],
       );
     },
