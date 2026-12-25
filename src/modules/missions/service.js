@@ -14,7 +14,11 @@ const MISSION_COST = 50;
 const MISSION_MODEL = 'claude-sonnet-5-5';
 const MAX_SECTIONS = 8;
 const FILE_CHARS = 20_000;
-const CONTEXT_CHARS = 4_000;
+/** Önceki adımın rapora aktarılan bölümü: STEP_WORDS'lük not kesilmeden sığar */
+const CONTEXT_CHARS = 12_000;
+/** Ara adım notu: hedef uzunluk (istemde) ve onu yarıda kesmeyecek token payı */
+const STEP_WORDS = 500;
+const STEP_MAX_TOKENS = 4000;
 /** Rapor adımı: Türkçe 8 bölüm 3000 token'ı aşıp JSON'u yarıda kesiyordu */
 const REPORT_MAX_TOKENS = 8000;
 /** Görev arka planda çalışır: uzun rapor sohbetin 55 sn sınırına takılmasın */
@@ -99,14 +103,14 @@ async function runMission({ input, user, stage, deps }) {
         ctxText ? `Previous steps output:\n${ctxText}` : '',
         `Current step (${i + 1}/${plan.length}): ${plan[i].instruction}`,
         last
-          ? `Reply ONLY with JSON: {"sections":[{"title":"...","body":"..."}]} — at most ${MAX_SECTIONS} sections, body in plain text, at most 150 words per section.`
-          : 'Reply with concise notes for this step only.',
+          ? `Reply ONLY with JSON: {"sections":[{"title":"...","body":"..."}]} — at most ${MAX_SECTIONS} sections, body in plain text, at most 150 words per section. The reader sees only this report: never mention steps, notes or missing/truncated input.`
+          : `Reply with concise notes for this step only, at most ${STEP_WORDS} words. Finish every point.`,
       ].filter(Boolean).join('\n\n');
       const ask = () => deps.models.chat({
         model,
         system: `You are an expert assistant carrying out a multi-step task for the user. Write in the user's language (locale: ${locale}).`,
         messages: [{ role: 'user', content: prompt }],
-        maxTokens: last ? REPORT_MAX_TOKENS : 1500,
+        maxTokens: last ? REPORT_MAX_TOKENS : STEP_MAX_TOKENS,
         timeoutMs: STEP_TIMEOUT_MS,
       });
       const r = await ask();

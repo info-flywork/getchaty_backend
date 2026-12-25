@@ -26,7 +26,7 @@ async function fakeAi(_url, init) {
   }
   const content = last.includes('Reply ONLY with JSON')
     ? (ai.mode === 'badjson' ? 'rapor değil' : `\`\`\`json\n${JSON.stringify(sections)}\n\`\`\``)
-    : 'Adım notları';
+    : (ai.mode === 'longnotes' ? `${'Uzun not. '.repeat(700)}NOT_SONU` : 'Adım notları');
   return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content } }] }) };
 }
 
@@ -273,6 +273,19 @@ test('rapor yarıda kesilirse tamamlanan bölümler kurtarılır; tamamen bozuks
   ai.mode = 'ok';
   assert.equal(done.status, 'completed');
   assert.equal(done.completed_steps, 4);
+});
+
+test('uzun ara adım notu sonraki adıma ve rapora kesilmeden geçer', async () => {
+  await user('uzun');
+  ai.mode = 'longnotes';
+  ai.calls.length = 0;
+  try {
+    const r = await start('uzun');
+    assert.equal((await settled('uzun', r.body.data.id)).status, 'completed');
+  } finally { ai.mode = 'ok'; }
+  const report = ai.calls.at(-1);
+  assert.equal(report.messages.at(-1).content.split('NOT_SONU').length - 1, 3); // 3 ara adımın da sonu raporda
+  for (const c of ai.calls) assert.ok(c.max_tokens >= 4000);
 });
 
 test('retry: başarısız görev aynı hedef ve dosyayla yeni görev olarak başlar; tamamlanmışta 409; başkasınınki 404', async () => {
